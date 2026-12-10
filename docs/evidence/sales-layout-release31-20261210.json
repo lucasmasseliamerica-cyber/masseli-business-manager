@@ -1,0 +1,120 @@
+{
+  "case": "QA_SALES_RELEASE_20261210_31",
+  "utc": "2026-12-10T16:03:09.000Z",
+  "preservation": {
+    "base_commit": "9e0b8183501519ff7c1d4112d38bdec61aeb45d9",
+    "utc": "2026-12-10T15:54:50.165Z",
+    "original_business_sha256": "4c7f3b3e8fc5f761a61c1360df01608c9ad818fbbc6bf3b69682e02459361c59",
+    "integrated_business_sha256": "4c7f3b3e8fc5f761a61c1360df01608c9ad818fbbc6bf3b69682e02459361c59",
+    "totals_payment_inventory_loyalty_source_unchanged": true,
+    "all_other_app_source_unchanged": true,
+    "checkout_disabled_guard": "submitting (unchanged from production)",
+    "checkout_action": "submit (unchanged)",
+    "intentional_ui_changes": [
+      "Empty initial cart instead of selecting first product automatically",
+      "Photo catalog, category and search controls; +/- quantity controls",
+      "Blue-white Sales history and responsive POS shell",
+      "Discount input retains production clamping; new helper validates HTTPS image URLs"
+    ],
+    "new_translations": [
+      "Current sale",
+      "items",
+      "Your cart is empty",
+      "Choose a product from the catalog to start this sale.",
+      "each",
+      "Decrease quantity of {0}",
+      "Quantity of {0}",
+      "Increase quantity of {0}",
+      "Remove {0} from cart",
+      "Sale details",
+      "disabled",
+      "Product catalog",
+      "What would you like to sell?",
+      "Find a product and tap to add it to the sale.",
+      "products",
+      "Clear search",
+      "Try a different name, SKU or category.",
+      "Add {0}",
+      "Point of sale",
+      "Sales history",
+      "Review sale"
+    ],
+    "no_schema_or_edge_or_stripe_change": true,
+    "empty_cart_checkout_guard_already_present": true
+  },
+  "build": {
+    "exit_code": 0,
+    "utc": "2026-12-10T15:58:47.158Z",
+    "versions": [
+      {
+        "name": "react",
+        "locked": "18.3.1",
+        "installed": "18.3.1"
+      },
+      {
+        "name": "react-dom",
+        "locked": "18.3.1",
+        "installed": "18.3.1"
+      },
+      {
+        "name": "vite",
+        "locked": "6.4.3",
+        "installed": "6.4.3"
+      },
+      {
+        "name": "@vitejs/plugin-react",
+        "locked": "4.7.0",
+        "installed": "4.7.0"
+      },
+      {
+        "name": "tailwindcss",
+        "locked": "3.4.17",
+        "installed": "3.4.17"
+      },
+      {
+        "name": "lucide-react",
+        "locked": "0.468.0",
+        "installed": "0.468.0"
+      }
+    ],
+    "base_commit": "9e0b8183501519ff7c1d4112d38bdec61aeb45d9",
+    "changes": "New Sales UI only on actual published base. No payment/Stripe test invoked."
+  },
+  "integration": {
+    "result": "PASS",
+    "utc": "2026-12-10T16:00:01.862Z",
+    "case": "QA_SALES_RELEASE_20261210_31",
+    "base": "9e0b8183501519ff7c1d4112d38bdec61aeb45d9",
+    "checks": [
+      {
+        "name": "The production Sales history opens the integrated POS through its existing New Sale action",
+        "result": "PASS"
+      },
+      {
+        "name": "Production-shaped product fields bind to the catalog; inactive products stay excluded; initial cart is deliberately empty",
+        "result": "PASS"
+      },
+      {
+        "name": "Existing customer, active location, employee and payment-method collections remain wired through the production component props",
+        "result": "PASS"
+      },
+      {
+        "name": "Closing returns to existing Sales history without service requests or data mutation",
+        "result": "PASS"
+      }
+    ],
+    "passed": 4,
+    "fixture": "New compiled production-base SalesView integration with synthetic records, not the case30 NewSaleModal suite",
+    "real_service_calls": 0,
+    "real_logins": 0,
+    "payments": 0,
+    "production_writes": 0,
+    "previous_layout_suite_executions": 0,
+    "previous_stripe_suite_executions": 0,
+    "page_errors": [],
+    "blocked_service_requests": []
+  },
+  "protected_worktrees_preserved": true,
+  "production_deployed": false,
+  "existing_case30_and_stripe_tests_reexecuted": false
+}

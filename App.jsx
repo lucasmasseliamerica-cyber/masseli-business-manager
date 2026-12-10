@@ -1,3 +1,5 @@
+import { SalesPosShell, SalesPosWorkspace } from "./src/components/sales/SalesPosShell.jsx";
+import { SalesProductImage as ProductImage, normalizeSalesCatalogSearch } from "./src/components/sales/SalesProductImage.jsx";
 import { LanguageProvider, LanguageSelector, useLanguage, paymentMethodsForLanguage, translateCurrent, currentLanguage, interpolateCurrent } from "./i18n.jsx";
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
@@ -5015,7 +5017,8 @@ function OrdersView({ dark, sales, persistSales, customers, currentUser, can, sh
   );
 }
 
-function SalesView({ dark, sales, persistSales, products, inventory, setInventory, persistCash, cashTx, settings, locations, employees, customers, setCustomers, invTx, setInvTx, cashRegisters, loyaltyTransactions, setLoyaltyTransactions, loyaltyRewards, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, supabaseSalesOps, reloadInventory, reloadLoyalty, businessId, reportLoadError }) {
+function SalesView({ dark: requestedDark, sales, persistSales, products, inventory, setInventory, persistCash, cashTx, settings, locations, employees, customers, setCustomers, invTx, setInvTx, cashRegisters, loyaltyTransactions, setLoyaltyTransactions, loyaltyRewards, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, supabaseSalesOps, reloadInventory, reloadLoyalty, businessId, reportLoadError }) {
+  const dark = false;
   const { translateUI , interpolateUI } = useLanguage();
   const [open, setOpen] = useState(false);
   const [viewing, setViewing] = useState(null);
@@ -5036,14 +5039,14 @@ function SalesView({ dark, sales, persistSales, products, inventory, setInventor
   };
 
   return (
-    <div className="pb-6">
+    <div className="pb-6 sales-pos-history">
       <SectionHeader dark={dark} title={translateUI("Sales")} sub={interpolateUI("{0} orders · {1}",[filtered.length,fmtMoney(totalRev)])}
-        action={can("manageSales") ? <PrimaryButton onClick={() => setOpen(true)}><Plus size={16} />{" "}{translateUI("New Sale")}</PrimaryButton> : null} />
+        action={can("manageSales") ? <PrimaryButton style={{ background: "#2563eb", color: "#fff" }} onClick={() => setOpen(true)}><Plus size={16} />{" "}{translateUI("New Sale")}</PrimaryButton> : null} />
 
       <div className="flex gap-2 mb-4 items-center flex-wrap">
         {[["today", "Today"], ["week", "7 Days"], ["month", "30 Days"], ["all", "All"]].map(([id, label]) => (
           <button key={id} onClick={() => setFilter(id)} className="px-3 py-1.5 rounded-full text-xs font-bold"
-            style={{ background: filter === id ? C.lime : (dark ? C.surfaceDark : C.white), color: filter === id ? C.black : (dark ? C.white : C.black), border: `1px solid ${dark ? C.borderDark : C.borderLight}` }}>
+            style={{ background: filter === id ? "#2563eb" : (dark ? C.surfaceDark : C.white), color: filter === id ? "#fff" : (dark ? C.white : C.black), border: `1px solid ${dark ? C.borderDark : C.borderLight}` }}>
             {translateUI(label)}
           </button>
         ))}
@@ -5366,7 +5369,8 @@ function NewSaleCustomerCreate({ dark, customers, setCustomers, currentUser, aud
   );
 }
 
-function NewSaleModal({ dark, onClose, products, inventory, setInventory, sales, persistSales, cashTx, persistCash, settings, locations, employees, customers, setCustomers, invTx, setInvTx, cashRegisters, loyaltyTransactions, setLoyaltyTransactions, loyaltyRewards, currentUser, can, auditLog, setAuditLog, showToast, supabaseSalesOps, reloadInventory, reloadLoyalty, businessId, reportLoadError }) {
+function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setInventory, sales, persistSales, cashTx, persistCash, settings, locations, employees, customers, setCustomers, invTx, setInvTx, cashRegisters, loyaltyTransactions, setLoyaltyTransactions, loyaltyRewards, currentUser, can, auditLog, setAuditLog, showToast, supabaseSalesOps, reloadInventory, reloadLoyalty, businessId, reportLoadError }) {
+  const dark = false;
   const { translateUI , interpolateUI, language } = useLanguage();
   const availablePaymentMethods = useMemo(() => paymentMethodsForLanguage(settings.paymentMethods, language), [settings.paymentMethods, language]);
   // v1.6.4: the POS customer picker uses the same Supabase-backed collection as Customers.
@@ -5394,8 +5398,16 @@ function NewSaleModal({ dark, onClose, products, inventory, setInventory, sales,
     })();
     return () => { cancelled = true; };
   }, [businessId]);
-  const activeProducts = products.filter((p) => p.active);
-  const [items, setItems] = useState([{ productId: activeProducts[0]?.id || "", qty: 1 }]);
+  const activeProducts = useMemo(() => products.filter((product) => product.active), [products]);
+  const [productQuery, setProductQuery] = useState("");
+  const [productCategory, setProductCategory] = useState("all");
+  const productCategories = useMemo(() => [...new Set(activeProducts.map(product => String(product.category || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [activeProducts]);
+  const visibleProducts = useMemo(() => {
+    const query = normalizeSalesCatalogSearch(productQuery);
+    return activeProducts.filter(product => (productCategory === "all" || String(product.category || "").trim() === productCategory) && (!query || normalizeSalesCatalogSearch([product.name, product.sku, product.category].filter(Boolean).join(" ")).includes(query)));
+  }, [activeProducts, productCategory, productQuery]);
+  useEffect(() => { if (productCategory !== "all" && !productCategories.includes(productCategory)) setProductCategory("all"); }, [productCategories, productCategory]);
+  const [items, setItems] = useState([]);
   const [discount, setDiscount] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState(availablePaymentMethods[0] || "Other");
   const [channel, setChannel] = useState(settings.channels[0]);
@@ -5411,7 +5423,13 @@ function NewSaleModal({ dark, onClose, products, inventory, setInventory, sales,
   const [customerQuery, setCustomerQuery] = useState("");
   const [showCustomerCreate, setShowCustomerCreate] = useState(false);
 
-  const addItem = () => setItems([...items, { productId: activeProducts[0]?.id || "", qty: 1 }]);
+  const addProductToCart = (productId) => {
+    if (!activeProducts.some(product => product.id === productId)) return;
+    setItems(current => {
+      const found = current.findIndex(item => item.productId === productId);
+      return found < 0 ? [...current, { productId, qty: 1 }] : current.map((item, index) => index === found ? { ...item, qty: Math.max(1, Number(item.qty) || 1) + 1 } : item);
+    });
+  };
   const updateItem = (idx, patch) => setItems(items.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
   const removeItem = (idx) => setItems(items.filter((_, i) => i !== idx));
 
@@ -5636,7 +5654,7 @@ function NewSaleModal({ dark, onClose, products, inventory, setInventory, sales,
   if (saveRetry && !completedSale) return <Modal title={translateUI("Confirm Sale Save")} onClose={onClose} dark={dark}><div className="text-sm mb-3">{translateUI(error)}</div><div className="text-sm mb-3">{translateUI("Payment already succeeded. Retry saving this same sale without taking another payment. Check Sales history before starting another sale.")}</div><PrimaryButton full disabled={paymentPhase !== "idle"} onClick={() => { const attempt = confirmedPaymentRef.current; if (attempt && paymentPhase === "idle") handlePaymentResult(attempt.pendingSaleObj, attempt.result); }}>{translateUI("Retry Saving Same Sale")}</PrimaryButton></Modal>;
 
   return (
-    <Modal title={translateUI("New Sale")} onClose={onClose} dark={dark} wide>
+    <SalesPosShell title={translateUI("New Sale")} onClose={onClose} translateUI={translateUI}>
       {completedSale ? (
         // Post-sale print screen. Every button here calls printingService directly against the
         // already-finalized `completedSale` object — read-only. Nothing here can call
@@ -5687,58 +5705,22 @@ function NewSaleModal({ dark, onClose, products, inventory, setInventory, sales,
           </div>
         </div>
       ) : (
-      <>
-      {items.map((it, idx) => (
-        <div key={idx} className="flex gap-2 mb-2 items-end">
-          <div className="flex-1">
-            <Field dark={dark} label={idx === 0 ? translateUI("Product") : ""}>
-              <Select dark={dark} value={it.productId} onChange={(e) => updateItem(idx, { productId: e.target.value })}>
-                {activeProducts.map((p) => <option key={p.id} value={p.id}>{p.name} — {fmtMoney(p.price)}</option>)}
-              </Select>
-            </Field>
+      <SalesPosWorkspace
+        itemCount={items.reduce((count, item) => count + (Number(item.qty) || 0), 0)}
+        total={fmtMoney(total)}
+        translateUI={translateUI}
+        cart={<>
+          <div className="pos-cart-head">
+            <div><p className="pos-eyebrow">{translateUI("Current sale")}</p><h2>{translateUI("Order #")}{1000 + sales.length + 1}</h2></div>
+            <span className="pos-order-count">{items.reduce((count, item) => count + (Number(item.qty) || 0), 0)} {translateUI("items")}</span>
           </div>
-          <div className="w-20">
-            <Field dark={dark} label={idx === 0 ? translateUI("Qty") : ""}>
-              <Input dark={dark} type="number" min="1" value={it.qty} onChange={(e) => updateItem(idx, { qty: Math.max(1, Number(e.target.value)) })} />
-            </Field>
-          </div>
-          {items.length > 1 && (
-            <button onClick={() => removeItem(idx)} className="mb-3 w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: "#3A0F1E" }}>
-              <Trash2 size={15} color="#FF6B85" />
-            </button>
-          )}
-        </div>
-      ))}
-      <button onClick={addItem} className="text-xs font-bold mb-4" style={{ color: C.lime }}>{translateUI("+ Add another product")}</button>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Field dark={dark} label={translateUI("Payment Method")}>
-          <Select dark={dark} value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
-            {availablePaymentMethods.map((m) => <option key={m} value={m}>{translateUI(m)}</option>)}
-          </Select>
-        </Field>
-          {paymentMethod.trim().toLowerCase() === "pix" && <div className="text-xs mb-3" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("Confirm receipt of Pix before completing this sale. This records the payment; it does not collect or verify Pix.")}</div>}
-        <Field dark={dark} label={translateUI("Sales Channel")}>
-          <Select dark={dark} value={channel} onChange={(e) => setChannel(e.target.value)}>
-            {settings.channels.map((c) => <option key={c} value={c}>{translateUI(c)}</option>)}
-          </Select>
-        </Field>
-        <Field dark={dark} label={translateUI("Location")}>
-          <Select dark={dark} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
-            {(locations || []).filter((l) => l.active !== false).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </Select>
-        </Field>
-        <Field dark={dark} label={translateUI("Employee")}>
-          <Select dark={dark} value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}>
-            <option value="">—</option>
-            {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-          </Select>
-        </Field>
+          <div className="pos-cart-scroll">
+            <div className="pos-customer">
         <Field dark={dark} label={translateUI("Customer")}>
           {!showCustomerCreate ? (
             <>
               <div className="flex gap-2">
-                <Select dark={dark} value={customerId} onChange={(e) => { setCustomerId(e.target.value); setSelectedRewardId(""); }} style={{ flex: 1 }}>
+                <Select dark={dark} aria-label={translateUI("Customer")} value={customerId} onChange={(e) => { setCustomerId(e.target.value); setSelectedRewardId(""); }} style={{ flex: 1 }}>
                   <option value="">{translateUI("Walk-in")}</option>
                   {(posCustomers || []).filter((c) => c.active !== false).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </Select>
@@ -5764,36 +5746,94 @@ function NewSaleModal({ dark, onClose, products, inventory, setInventory, sales,
                   <option value="">{translateUI("No reward applied")}</option>
                   {availableRewards.map((r) => <option key={r.id} value={r.id}>{r.name} — {r.requiredPoints}{" "}{translateUI("pts →")}{" "}{fmtMoney(r.discountValue)}{" "}{translateUI("off")}</option>)}
                 </Select>
-                {selectedReward && <div className="text-xs mt-1" style={{ color: C.lime }}>−{fmtMoney(rewardDiscountAmt)}{" "}{translateUI("reward discount applied")}</div>}
+                {selectedReward && <div className="text-xs mt-1" style={{ color: "#2563eb" }}>−{fmtMoney(rewardDiscountAmt)}{" "}{translateUI("reward discount applied")}</div>}
               </div>
             )}
             {availableRewards.length === 0 && <div className="text-xs mt-1" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("No rewards available yet.")}</div>}
           </Card>
         )}
-        <Field dark={dark} label={translateUI("Discount ($)")}>
-          <Input dark={dark} type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(Math.max(0, Number(e.target.value)))} />
+
+            </div>
+            {items.length === 0 ? <div className="pos-empty-cart">
+              <span className="pos-empty-cart-icon"><ShoppingCart size={29} /></span>
+              <h3>{translateUI("Your cart is empty")}</h3>
+              <p>{translateUI("Choose a product from the catalog to start this sale.")}</p>
+            </div> : <div className="pos-cart-lines">
+              {lineData.map((line, idx) => <div className="pos-cart-line" key={line.productId}>
+                <ProductImage product={line.product} dark={false} size={42} />
+                <div className="pos-line-description">
+                  <div className="pos-line-top"><span className="pos-line-name">{line.product?.name}</span><span className="pos-line-total">{fmtMoney(line.lineTotal)}</span></div>
+                  <div className="pos-line-price">{fmtMoney(line.unitPrice)} {translateUI("each")}</div>
+                  <div className="pos-line-controls">
+                    <div className="pos-quantity">
+                      <button type="button" aria-label={interpolateUI("Decrease quantity of {0}", [line.product?.name])} disabled={Number(line.qty) <= 1} onClick={() => updateItem(idx, { qty: Math.max(1, Number(line.qty) - 1) })}><Minus size={12} /></button>
+                      <input aria-label={interpolateUI("Quantity of {0}", [line.product?.name])} type="number" min="1" value={line.qty} onChange={(event) => updateItem(idx, { qty: Math.max(1, Number(event.target.value)) })} />
+                      <button type="button" aria-label={interpolateUI("Increase quantity of {0}", [line.product?.name])} onClick={() => updateItem(idx, { qty: Math.max(1, Number(line.qty) || 1) + 1 })}><Plus size={12} /></button>
+                    </div>
+                    <button type="button" className="pos-remove" aria-label={interpolateUI("Remove {0} from cart", [line.product?.name])} onClick={() => removeItem(idx)}><Trash2 size={13} /></button>
+                  </div>
+                </div>
+              </div>)}
+            </div>}
+            <details className="pos-sale-details">
+              <summary>{translateUI("Sale details")}</summary>
+              <div className="pos-details-grid">
+                <Field dark={false} label={translateUI("Location")}><Select dark={false} aria-label={translateUI("Location")} value={locationId} onChange={event => setLocationId(event.target.value)}>{(locations || []).filter(location => location.active !== false).map(location => <option key={location.id} value={location.id}>{location.name}</option>)}</Select></Field>
+                <Field dark={false} label={translateUI("Employee")}><Select dark={false} aria-label={translateUI("Employee")} value={employeeId} onChange={event => setEmployeeId(event.target.value)}><option value="">—</option>{employees.map(employee => <option key={employee.id} value={employee.id}>{employee.name}</option>)}</Select></Field>
+                <Field dark={false} label={translateUI("Sales Channel")}><Select dark={false} aria-label={translateUI("Sales Channel")} value={channel} onChange={event => setChannel(event.target.value)}>{settings.channels.map(option => <option key={option} value={option}>{translateUI(option)}</option>)}</Select></Field>
+                <Field dark={false} label={translateUI("Discount ($)")}><Input dark={false} aria-label={translateUI("Discount ($)")} type="number" min="0" step="0.01" value={discount} onChange={event => setDiscount(Math.max(0, Number(event.target.value)))} /></Field>
+              </div>
+              <Field dark={false} label={translateUI("Notes")}><TextArea dark={false} aria-label={translateUI("Notes")} value={notes} onChange={event => setNotes(event.target.value)} /></Field>
+            </details>
+          </div>
+          <div className="pos-cart-footer">
+            <div className="pos-totals" aria-live="polite">
+              <div><span>{translateUI("Subtotal")}</span><strong>{fmtMoney(subtotal)}</strong></div>
+              <div><span>{translateUI("Discount")}</span><strong>−{fmtMoney(discount)}</strong></div>
+              {rewardDiscountAmt > 0 && <div><span>{translateUI("Reward Discount")}</span><strong>−{fmtMoney(rewardDiscountAmt)}</strong></div>}
+              <div><span>{interpolateUI("Tax ({0})", [settings.taxEnabled ? settings.taxRate + "%" : translateUI("disabled")])}</span><strong>{fmtMoney(taxAmt)}</strong></div>
+              <div className="pos-grand-total"><span>{translateUI("Total")}</span><strong data-pos-total>{fmtMoney(total)}</strong></div>
+            </div>
+            <div className="pos-payment">
+        <Field dark={dark} label={translateUI("Payment Method")}>
+          <Select dark={dark} aria-label={translateUI("Payment Method")} value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}>
+            {availablePaymentMethods.map((m) => <option key={m} value={m}>{translateUI(m)}</option>)}
+          </Select>
         </Field>
-      </div>
-      <Field dark={dark} label={translateUI("Notes")}>
-        <TextArea dark={dark} value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </Field>
+          {paymentMethod.trim().toLowerCase() === "pix" && <div className="text-xs mb-3" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("Confirm receipt of Pix before completing this sale. This records the payment; it does not collect or verify Pix.")}</div>}
 
-      <div className="rounded-2xl p-3 mb-4" style={{ background: dark ? C.surfaceDark : C.bgLight }}>
-        <Row dark={dark} label={translateUI("Subtotal")} value={fmtMoney(subtotal)} />
-        <Row dark={dark} label={translateUI("Discount")} value={`-${fmtMoney(discount)}`} />
-        {rewardDiscountAmt > 0 && <Row dark={dark} label={translateUI("Reward Discount")} value={`-${fmtMoney(rewardDiscountAmt)}`} />}
-        <Row dark={dark} label={interpolateUI("Tax ({0})",[settings.taxEnabled ? settings.taxRate + "%" : "disabled"])} value={fmtMoney(taxAmt)} />
-        <div className="h-px my-2" style={{ background: dark ? C.borderDark : C.borderLight }} />
-        <Row dark={dark} label={translateUI("Total")} value={fmtMoney(total)} bold />
-      </div>
-
-      {error && <div className="text-xs font-semibold mb-3 px-3 py-2 rounded-xl" style={{ background: "#3A0F1E", color: "#FF6B85" }}>{translateUI(error)}</div>}
-      <PrimaryButton full disabled={submitting} onClick={submit}>
+            </div>
+      {error && <div role="alert" className="pos-error">{translateUI(error)}</div>}
+      <button type="button" className="pos-checkout" disabled={submitting} onClick={submit}>
         <Check size={16} /> {submitting ? translateUI("Saving…") : CARD_PAYMENT_METHODS.includes(paymentMethod) ? interpolateUI("Charge Card — {0}",[fmtMoney(total)]) : interpolateUI("Complete Sale — {0}",[fmtMoney(total)])}
-      </PrimaryButton>
-      </>
+      </button>
+
+          </div>
+        </>}
+        catalog={<>
+          <div className="pos-catalog-heading"><div><p className="pos-eyebrow">{translateUI("Product catalog")}</p><h2>{translateUI("What would you like to sell?")}</h2><p>{translateUI("Find a product and tap to add it to the sale.")}</p></div><span className="pos-catalog-count">{visibleProducts.length} {translateUI("products")}</span></div>
+          <div className="pos-search"><Search size={18} aria-hidden="true" /><input type="search" value={productQuery} onChange={event => setProductQuery(event.target.value)} placeholder={translateUI("Search products by name, SKU or category")} aria-label={translateUI("Search products")} />{productQuery && <button type="button" onClick={() => setProductQuery("")} aria-label={translateUI("Clear search")}><X size={13} /></button>}</div>
+          <div className="pos-categories" role="group" aria-label={translateUI("Filter products by category")}>
+            <button type="button" className="pos-category" aria-pressed={productCategory === "all"} onClick={() => setProductCategory("all")}><Grid3x3 size={15} />{translateUI("All Categories")}</button>
+            {productCategories.map(category => <button type="button" className="pos-category" key={category} aria-pressed={productCategory === category} onClick={() => setProductCategory(category)}><Package size={14} />{translateUI(category)}</button>)}
+          </div>
+          <div className="pos-products-scroll">
+            {activeProducts.length === 0 ? <div className="pos-no-products"><Package size={40} style={{ margin: "auto" }} /><h3>{translateUI("No active products available")}</h3></div> : visibleProducts.length === 0 ? <div className="pos-no-products"><Search size={35} style={{ margin: "auto" }} /><h3>{translateUI("No products match these filters.")}</h3><p>{translateUI("Try a different name, SKU or category.")}</p><button type="button" className="pos-clear-filters" onClick={() => { setProductQuery(""); setProductCategory("all"); }}>{translateUI("Clear filters")}</button></div> : <div className="pos-product-grid">
+              {visibleProducts.map(product => {
+                const cartQty = items.find(item => item.productId === product.id)?.qty || 0;
+                return <button type="button" className="pos-product" key={product.id} aria-label={interpolateUI("Add {0}", [product.name])} data-in-cart={cartQty > 0} onClick={() => addProductToCart(product.id)}>
+                  <ProductImage product={product} dark={false} size={72} catalog />
+                  <span className="pos-product-add" aria-hidden="true"><Plus size={16} /></span>
+                  <div className="pos-product-info"><div className="pos-product-category">{translateUI(product.category || "Products")}</div><div className="pos-product-name">{product.name}</div><div className="pos-product-bottom"><span className="pos-product-price">{fmtMoney(product.price)}</span>{cartQty > 0 && <span className="pos-product-quantity">{cartQty}</span>}</div></div>
+                </button>;
+              })}
+            </div>}
+          </div>
+        </>}
+      />
+
       )}
-    </Modal>
+    </SalesPosShell>
   );
 }
 
