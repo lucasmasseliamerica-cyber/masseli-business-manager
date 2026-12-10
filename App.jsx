@@ -588,7 +588,13 @@ const InventoryService = {
 // The only place that decides which adapter handles a payment. Swapping "simulator" for
 // "stripe_terminal" here (once a backend exists) is the entire cutover — nothing in NewSaleModal
 // or the finalize/fail functions needs to change.
-const PAYMENT_MODE = "simulator"; // "simulator" | "stripe_terminal" (future)
+// Explicit simulator is reserved for QA. Missing or unknown mode blocks card collection.
+const PAYMENT_MODE = import.meta.env.VITE_CARD_PAYMENT_MODE === "simulator" ? "simulator" : "stripe_terminal";
+const STRIPE_TERMINAL_LIVE_SCOPE = import.meta.env.VITE_STRIPE_TERMINAL_SCOPE === "live" &&
+  import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, "") === "https://ebhlfghbdfqgrgmtzpti.supabase.co";
+const STRIPE_TERMINAL_UI_ENABLED = import.meta.env.VITE_CARD_PAYMENT_MODE === "stripe_terminal" &&
+  import.meta.env.VITE_STRIPE_TERMINAL_ENABLED === "true" && STRIPE_TERMINAL_LIVE_SCOPE;
+const STRIPE_TERMINAL_UNAVAILABLE = "Stripe Terminal is disconnected or not configured. Card charges are blocked until the backend verifies Stripe and the reader. Offline payments are not allowed.";
 
 // The one payment-result shape every adapter returns, and the only shape finalizeSuccessfulPayment/
 // failSalePayment ever need to understand. `error` is null on success; `transactionId` is null
@@ -1900,6 +1906,94 @@ async function supabaseFetch(path, options = {}) {
   }
 
   return res;
+}
+
+
+async function requestTerminalPayment(input) {
+  if (!STRIPE_TERMINAL_LIVE_SCOPE) throw new Error("TERMINAL_LIVE_NOT_CONFIGURED");
+  if (input.action === "start" && !STRIPE_TERMINAL_UI_ENABLED) throw new Error("TERMINAL_LIVE_UI_DISABLED");
+  await ensureFreshSession();
+  const token = _supabaseSession?.accessToken;
+  if (!token) throw new Error("TERMINAL_AUTH_REQUIRED");
+  const response = await fetch(`${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/terminal-live-payment`, {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(45000),
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const value = await response.json();
+  if (!response.ok) throw new Error(value?.code || "TERMINAL_UNCONFIRMED");
+  if (input.action === "readiness" && !STRIPE_TERMINAL_UI_ENABLED) return { ...value, ready: false, code: "TERMINAL_LIVE_UI_DISABLED" };
+  return value;
+}
+
+const terminalClosed = new Set(["approved", "declined", "canceled"]);
+const terminalBeforeStart = new Set(["TERMINAL_AUTH_REQUIRED", "TERMINAL_AUTH_INVALID", "TERMINAL_REQUEST_INVALID",
+  "TERMINAL_LOCATION_FORBIDDEN", "TERMINAL_CART_SCOPE", "TERMINAL_INVALID_CART", "TERMINAL_QUOTE_CHANGED",
+  "TERMINAL_INVALID_DISCOUNT", "TERMINAL_INSUFFICIENT_STOCK", "TERMINAL_TAX_CONFIG", "TERMINAL_DISABLED",
+  "TERMINAL_BINDING_UNAVAILABLE", "READER_UNAVAILABLE", "READER_NETWORK_UNSUPPORTED", "STALE_CONNECTIVITY",
+  "TERMINAL_PREVIOUS_PAYMENT_PENDING", "TERMINAL_LIVE_UI_DISABLED", "TERMINAL_LIVE_NOT_CONFIGURED", "TERMINAL_LIVE_SCOPE_DISABLED"]);
+
+function useStripeTerminalCheckout({ enabled, businessId, locationId, onApproved }) {
+  const scope = enabled && businessId && locationId ? `nexalvo.terminal.live.operation.v1:${businessId}:${locationId}` : null;
+  const active = useRef(null);
+  const latest = useRef({ scope, onApproved });
+  latest.current = { scope, onApproved };
+  const [state, setState] = useState({ scope: null, ready: false, attempt: null, busy: false, message: "" });
+  const checkout = state.scope === scope ? state : { ready: false, attempt: null, busy: false, message: "" };
+
+  const run = useCallback(async (action, payload) => {
+    if (!scope || active.current) return;
+    const currentRun = {};
+    active.current = currentRun;
+    const update = patch => {
+      if (latest.current.scope === scope) setState(previous => ({
+        ...(previous.scope === scope ? previous : { scope, ready: false, attempt: null, message: "" }), ...patch,
+      }));
+    };
+    let pointer;
+    try {
+      update({ busy: true, message: "" });
+      const saved = localStorage.getItem(scope);
+      pointer = saved ? JSON.parse(saved) : null;
+      if (action === "start") {
+        if (pointer) return update({ ready: false, attempt: { ...pointer, state: "verifying" } });
+        const candidate = { operation_id: payload.operation_id, sale_id: payload.sale_id };
+        localStorage.setItem(scope, JSON.stringify(candidate));
+        pointer = candidate;
+        update({ ready: false, attempt: { ...pointer, state: "processing" } });
+      }
+      if (action === "inspect" && !pointer) {
+        const readiness = await requestTerminalPayment({ action: "readiness", location_id: locationId });
+        const pending = readiness.pending?.[0];
+        if (!pending) return update({ ready: readiness.ready === true, attempt: null });
+        pointer = { operation_id: pending.operation_id, sale_id: pending.sale_id };
+        localStorage.setItem(scope, JSON.stringify(pointer));
+        return update({ ready: false, attempt: pending });
+      }
+      if (!pointer) return;
+      const result = await requestTerminalPayment(action === "start" ? payload : {
+        action: action === "cancel" ? "cancel" : "status", location_id: locationId, operation_id: pointer.operation_id,
+      });
+      if (result.operation_id !== pointer.operation_id || result.sale_id !== pointer.sale_id || result.currency !== "usd" ||
+          !["processing", "verifying", "approved", "declined", "canceled"].includes(result.state)) throw new Error("TERMINAL_UNCONFIRMED");
+      if (result.state === "approved" && latest.current.scope === scope) await latest.current.onApproved(result);
+      if (terminalClosed.has(result.state)) {
+        if (JSON.parse(localStorage.getItem(scope) || "null")?.operation_id === pointer.operation_id) localStorage.removeItem(scope);
+        update({ ready: false, attempt: null, message: result.state === "declined" ? "Declined" : result.state === "canceled" ? "Canceled" : "" });
+      } else update({ ready: false, attempt: result });
+    } catch (error) {
+      if (action === "start" && terminalBeforeStart.has(error.message)) {
+        if (JSON.parse(localStorage.getItem(scope) || "null")?.operation_id === pointer?.operation_id) localStorage.removeItem(scope);
+        update({ ready: false, attempt: null, message: error.message === "TERMINAL_QUOTE_CHANGED" ? "Sale total changed. Refresh and review the price and tax." : STRIPE_TERMINAL_UNAVAILABLE });
+      } else update({ ready: false, attempt: pointer ? { ...pointer, state: "verifying" } : null, message: pointer ? "Verifying payment" : STRIPE_TERMINAL_UNAVAILABLE });
+    } finally {
+      if (active.current === currentRun) active.current = null;
+      update({ busy: false });
+    }
+  }, [scope, locationId]);
+
+  useEffect(() => { if (scope) void run("inspect"); }, [scope, run]);
+  return { ...checkout, run };
 }
 
 
@@ -3338,6 +3432,7 @@ function Modal({ title, onClose, children, dark, wide }) {
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" style={{ background: "rgba(0,0,0,0.6)" }} onClick={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
+        role="dialog" aria-modal="true" aria-label={translateUI(title)}
         className={`w-full ${wide ? "md:max-w-2xl" : "md:max-w-md"} max-h-[92vh] overflow-y-auto rounded-t-3xl md:rounded-3xl p-5`}
         style={{ background: dark ? C.surfaceDark2 : C.surfaceLight, border: `1px solid ${dark ? C.borderDark : C.borderLight}` }}
       >
@@ -5473,11 +5568,29 @@ function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setIn
   const loyaltyCtx = { loyaltyTransactions, setLoyaltyTransactions, currentUser, auditLog, setAuditLog, reloadLoyalty, reportLoadError };
   const printCtx = { settings, locations, employees, customers };
 
+  const terminalCard = paymentService.getMode() === "stripe_terminal" && CARD_PAYMENT_METHODS.includes(paymentMethod);
+  const terminalEnabled = PAYMENT_MODE === "stripe_terminal" && STRIPE_TERMINAL_LIVE_SCOPE && supabaseSalesOps?.remote === true && can("manageSales");
+  const terminal = useStripeTerminalCheckout({ enabled: terminalEnabled, businessId, locationId, async onApproved(receipt) {
+    const list = await supabaseSalesOps.reload();
+    const sale = list.find(row => row.id === receipt.sale_id && row.paymentMethod === "Stripe Terminal" &&
+      Math.round(Number(row.total) * 100) === receipt.amount_minor);
+    if (!sale) throw new Error("TERMINAL_RECEIPT_PENDING");
+    setCompletedSale(sale);
+    await Promise.allSettled([reloadInventory?.(), commitLoyaltyForSale(sale, null, loyaltyCtx)]);
+  } });
+
   // Routes a resolved PaymentResult (from any adapter — simulator today, Stripe Terminal later)
   // to the SAME finalize/fail functions every payment method already uses. This is the one place
   // that translates "what the payment service said" into "what happens to the sale".
   const handlePaymentResult = async (pendingSaleObj, result) => {
     setPaymentHandle(null);
+    if (result.provider === "stripe_terminal" || (paymentService.getMode() === "stripe_terminal" && CARD_PAYMENT_METHODS.includes(pendingSaleObj.paymentMethod))) {
+      // A client success boolean must never confirm a Stripe payment or mutate the ledger.
+      setPendingCardSale(null);
+      setPaymentPhase("idle");
+      setError(STRIPE_TERMINAL_UNAVAILABLE);
+      return;
+    }
     if (result.success) {
       setPaymentPhase("settling");
       try {
@@ -5564,6 +5677,9 @@ function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setIn
     if (lineData.some((l) => !Number.isFinite(Number(l.qty)) || Number(l.qty) <= 0)) { setError("Each sale item must have a quantity greater than zero."); return; }
     if (new Set(lineData.map((l) => l.productId)).size !== lineData.length) { setError("The same product can't appear more than once on a sale."); return; }
     if (totalDiscount < 0 || total < 0) { setError("Discount can't make the sale total negative."); return; }
+    if (terminal.attempt) { setError("Verifying payment"); return; }
+    if (terminalCard && (!terminalEnabled || !terminal.ready || terminal.busy)) { setError(STRIPE_TERMINAL_UNAVAILABLE); return; }
+    if (terminalCard && selectedReward) { setError(language === "pt-BR" ? "Remova a recompensa para pagar pelo Stripe Terminal." : "Remove the reward to pay with Stripe Terminal."); return; }
     // Cash payments require an active register at this location — this only applies to genuine
     // physical-cash sales. Card (including the future Stripe Terminal flow) and Zelle/Other are
     // never blocked by the register's state.
@@ -5616,6 +5732,17 @@ function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setIn
       deductions, allowNegativeInventory: settings.allowNegativeInventory,
       redeemedReward: selectedReward || null, // extra field — finalizeSuccessfulPayment builds `sale` field-by-field, never spreads pendingSale, so this never leaks into the persisted sale
     };
+
+    if (terminalCard) {
+      await terminal.run("start", {
+        action: "start", location_id: locationId, operation_id: newDbId(), sale_id: saleId,
+        items: pendingSale.items.map(item => ({ product_id: item.productId, qty: Number(item.qty) })),
+        expected_amount_minor: Math.round(total * 100), discount_minor: Math.round(totalDiscount * 100),
+        channel, employee_id: employeeId || null, customer_id: customerId || null, notes: notes || null,
+        fulfillment_status: pendingSale.fulfillmentStatus,
+      });
+      return;
+    }
 
     // Single entry point for every payment method — the rest of this component never needs to
     // know whether the result came from an instant manual method or an adapter.
@@ -5674,7 +5801,7 @@ function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setIn
           <div className="flex flex-col gap-2 mb-4">
             <GhostButton dark={dark} onClick={() => doPrint(printingService.prepareCustomerReceipt, "Customer Receipt")}><Receipt size={15} />{" "}{translateUI("Customer Receipt")}</GhostButton>
             <GhostButton dark={dark} onClick={() => doPrint(printingService.prepareKitchenTicket, "Kitchen Ticket")}><ScrollText size={15} />{" "}{translateUI("Kitchen Ticket")}</GhostButton>
-            {CARD_PAYMENT_METHODS.includes(completedSale.paymentMethod) && (
+            {(CARD_PAYMENT_METHODS.includes(completedSale.paymentMethod) || completedSale.paymentMethod === "Stripe Terminal") && (
               <GhostButton dark={dark} onClick={() => doPrint(printingService.preparePaymentReceipt, "Payment Receipt")}><Wallet size={15} />{" "}{translateUI("Payment Receipt")}</GhostButton>
             )}
           </div>
@@ -5682,6 +5809,15 @@ function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setIn
           {printPreview && (
             <PrintPreviewModal dark={dark} title={printPreview.title} html={printPreview.html} onClose={() => setPrintPreview(null)} />
           )}
+        </div>
+      ) : terminal.attempt ? (
+        <div style={{ color: dark ? C.white : C.black }}>
+          <div role="status" className="font-semibold mb-3">Stripe Terminal · {translateUI(terminal.attempt.state === "processing" ? "Processing" : "Verifying payment")}</div>
+          {Number.isSafeInteger(terminal.attempt.amount_minor) && <div className="text-sm mb-3">{fmtMoney(terminal.attempt.amount_minor / 100)}</div>}
+          <div className="flex flex-wrap gap-2">
+            <GhostButton dark={dark} disabled={terminal.busy} onClick={() => terminal.run("inspect")}>{language === "pt-BR" ? "Verificar pagamento" : "Check payment"}</GhostButton>
+            {terminal.attempt.can_cancel && <GhostButton dark={dark} disabled={terminal.busy} onClick={() => terminal.run("cancel")}>{translateUI("Cancel")}</GhostButton>}
+          </div>
         </div>
       ) : pendingCardSale ? (
         // Payment Simulator — this whole block is replaced by the real Stripe Terminal UI once a
@@ -5804,8 +5940,13 @@ function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setIn
 
             </div>
       {error && <div role="alert" className="pos-error">{translateUI(error)}</div>}
-      <button type="button" className="pos-checkout" disabled={submitting} onClick={submit}>
-        <Check size={16} /> {submitting ? translateUI("Saving…") : CARD_PAYMENT_METHODS.includes(paymentMethod) ? interpolateUI("Charge Card — {0}",[fmtMoney(total)]) : interpolateUI("Complete Sale — {0}",[fmtMoney(total)])}
+      {terminalCard && <div role="status" className="pos-terminal">
+        <div className="font-bold">Stripe Terminal · {translateUI(terminal.ready ? "Connected" : "Disconnected")}</div>
+        {!terminal.ready && <div className="text-xs mt-1" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI(terminal.message || STRIPE_TERMINAL_UNAVAILABLE)}</div>}
+        {terminalEnabled && !terminal.ready && <GhostButton dark={dark} disabled={terminal.busy} onClick={() => terminal.run("inspect")}>{language === "pt-BR" ? "Verificar leitor" : "Check reader"}</GhostButton>}
+      </div>}
+      <button type="button" className="pos-checkout" disabled={submitting || terminal.busy || (terminalCard && !terminal.ready)} onClick={submit}>
+        <Check size={16} /> {submitting ? translateUI("Saving…") : terminalCard ? (terminal.ready ? `${language === "pt-BR" ? "Cobrar no leitor" : "Charge on reader"} — ${fmtMoney(total)}` : translateUI("Stripe Terminal unavailable")) : CARD_PAYMENT_METHODS.includes(paymentMethod) ? interpolateUI("Record Card Payment — {0}",[fmtMoney(total)]) : interpolateUI("Complete Sale — {0}",[fmtMoney(total)])}
       </button>
 
           </div>
