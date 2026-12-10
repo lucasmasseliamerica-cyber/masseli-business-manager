@@ -1,0 +1,135 @@
+{
+  "case": "QA_SALES_RELEASE_20261210_31",
+  "prepared_utc": "2026-12-10T16:03:09.000Z",
+  "base_commit": "9e0b8183501519ff7c1d4112d38bdec61aeb45d9",
+  "source_layout_commit": "86c53c63469c7fee9957e04ee8f32c8965a9f10c",
+  "production": {
+    "project": "prj_us7sl42flzb6kDsF6trVa4x1zIYf",
+    "team": "team_032l3KhanQTL5f1dWamQC3lA",
+    "domain": "https://masseli-business-manager.vercel.app",
+    "current_deployment": "dpl_BASNGoZmMwdBZMKrbizbhrE2Lv5E",
+    "git_main_verified_at_preparation": "9e0b8183501519ff7c1d4112d38bdec61aeb45d9"
+  },
+  "application_files": [
+    "App.jsx",
+    "src/App.jsx",
+    "src/i18n.jsx",
+    "src/components/sales/SalesPosShell.jsx",
+    "src/components/sales/SalesProductImage.jsx",
+    "src/components/sales/sales-pos.css"
+  ],
+  "scope": "Only Sales blue-white layout on the actual production base. Existing data hooks, calculations, payment state machine, persistence, inventory and loyalty code retained.",
+  "intentional_ui_changes": [
+    "Empty initial cart instead of selecting first product automatically",
+    "Photo catalog, category and search controls; +/- quantity controls",
+    "Blue-white Sales history and responsive POS shell",
+    "Discount input retains production clamping; new helper validates HTTPS image URLs"
+  ],
+  "environment_variable_changes": [],
+  "database_migrations": [],
+  "edge_function_changes": [],
+  "stripe_changes": [],
+  "reader_changes": [],
+  "production_data_mutations": [],
+  "tests_reused": {
+    "case30_browser_checks": 14,
+    "case30_reexecutions": 0,
+    "old_stripe_reexecutions": 0
+  },
+  "new_integration_checks": [
+    {
+      "name": "The production Sales history opens the integrated POS through its existing New Sale action",
+      "result": "PASS"
+    },
+    {
+      "name": "Production-shaped product fields bind to the catalog; inactive products stay excluded; initial cart is deliberately empty",
+      "result": "PASS"
+    },
+    {
+      "name": "Existing customer, active location, employee and payment-method collections remain wired through the production component props",
+      "result": "PASS"
+    },
+    {
+      "name": "Closing returns to existing Sales history without service requests or data mutation",
+      "result": "PASS"
+    }
+  ],
+  "build": {
+    "exit_code": 0,
+    "locked_versions": [
+      {
+        "name": "react",
+        "locked": "18.3.1",
+        "installed": "18.3.1"
+      },
+      {
+        "name": "react-dom",
+        "locked": "18.3.1",
+        "installed": "18.3.1"
+      },
+      {
+        "name": "vite",
+        "locked": "6.4.3",
+        "installed": "6.4.3"
+      },
+      {
+        "name": "@vitejs/plugin-react",
+        "locked": "4.7.0",
+        "installed": "4.7.0"
+      },
+      {
+        "name": "tailwindcss",
+        "locked": "3.4.17",
+        "installed": "3.4.17"
+      },
+      {
+        "name": "lucide-react",
+        "locked": "0.468.0",
+        "installed": "0.468.0"
+      }
+    ],
+    "assets": [
+      {
+        "path": "assets/index-C0rV4Lmn.js",
+        "bytes": 559570,
+        "sha256": "e0c5827d1bae39cae4eeb8559a56a0eedbcd573201ac0aa2aeec40f436634635"
+      },
+      {
+        "path": "assets/index-cZxp4WQZ.css",
+        "bytes": 26031,
+        "sha256": "21e05da9c237a472c4742b2541692606d5994f1014ce5a99fb437efd1e595abc"
+      },
+      {
+        "path": "index.html",
+        "bytes": 488,
+        "sha256": "6174bbb4a30eb42106daca02ae3dd2d20dcd5c267594e606f67403d23c10ec7f"
+      }
+    ]
+  },
+  "limits": [
+    "Integration used synthetic production-shaped records; no real login, sale or payment was executed.",
+    "Existing published payment behavior remains as-is. This layout release does not enable the separate LIVE Terminal candidate.",
+    "The production build reports a main JS bundle around 560 kB; this change does not refactor the existing app bundle."
+  ],
+  "approval_state": "PREPARED_LOCAL_NOT_PUBLISHED",
+  "publication": {
+    "after_user_authorization": true,
+    "repository": "lucasmasseliamerica-cyber/masseli-business-manager",
+    "base_branch": "main",
+    "release_branch": "automation/nexalvo-sales-production-release-20261210",
+    "before_write": "Reconfirm main and production still match base; stop and reconcile any drift; preserve all current hosted environment settings.",
+    "scope": "Publish only this isolated production-base commit. Do not merge the QA branch or the separate case28 LIVE candidate.",
+    "after_publication": "Check only the new deployment receipt and opening of Sales on desktop/mobile. Do not repeat completed Stripe payment cases."
+  },
+  "rollback": {
+    "deployment": "dpl_BASNGoZmMwdBZMKrbizbhrE2Lv5E",
+    "commit": "9e0b8183501519ff7c1d4112d38bdec61aeb45d9",
+    "action": "Restore previous Vercel production deployment/alias if the new hosted layout fails; no database rollback is involved."
+  },
+  "backup": {
+    "usb_snapshot": "D:/NEXALVO-PROD-20261210-29-650f1ca7",
+    "snapshot_precedes_this_layout": true,
+    "restoration_executed": false,
+    "new_layout_source_retained_in_local_git": true
+  }
+}
