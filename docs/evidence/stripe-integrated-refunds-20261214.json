@@ -1,0 +1,190 @@
+{
+  "utc": "2026-12-14T23:42:32.126Z",
+  "base_commit": "d417b273bf986890330cb0780a9616edd4c59132",
+  "branch": "automation/nexalvo-stripe-refunds-20261214",
+  "scope": "full_refund_and_commercial_limit",
+  "approved_commercial_limit_minor": 50000,
+  "retained_default_pilot_limit_minor": 200,
+  "full_refund_restock_only": true,
+  "financial_scenarios": 16,
+  "tap_passed_checks": 17,
+  "postgres_utc": "2026-12-14T23:41:05.103Z",
+  "unit_tests": [
+    {
+      "file": "refund-client.tap",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "file": "limits.tap",
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "file": "refund-receipt.tap",
+      "passed": 3,
+      "failed": 0
+    }
+  ],
+  "browser": [
+    {
+      "file": "refund-ui-results.json",
+      "result": {
+        "passed": 4,
+        "failed": 0,
+        "checks": [
+          {
+            "scenario": "EN confirm/pending/reconcile",
+            "passed": true
+          },
+          {
+            "scenario": "PT lost response/reconcile",
+            "passed": true
+          },
+          {
+            "scenario": "disabled feature gate",
+            "passed": true
+          },
+          {
+            "scenario": "permission denied UI",
+            "passed": true
+          }
+        ],
+        "synthetic_only": true,
+        "production_login": false
+      }
+    },
+    {
+      "file": "payment-state-ui-results.json",
+      "result": {
+        "passed": 1,
+        "failed": 0,
+        "synthetic_only": true,
+        "pilot_limit_minor": 200,
+        "creation_rejected_closed_without_retry": true
+      }
+    },
+    {
+      "file": "refund-receipt-ui-results.json",
+      "result": {
+        "passed": 1,
+        "failed": 0,
+        "receipt_reprint_has_no_provider_calls": true,
+        "synthetic_only": true
+      }
+    },
+    {
+      "file": "refunded-payment-ui-results.json",
+      "result": {
+        "passed": 1,
+        "failed": 0,
+        "synthetic_only": true,
+        "refunded_payment_not_approved": true
+      }
+    }
+  ],
+  "build": {
+    "exit_code": 0,
+    "utc": "2026-12-14T23:38:11.673Z"
+  },
+  "real_provider_calls": 0,
+  "old_accepted_physical_or_test_suites_repeated": false,
+  "source_hashes": {
+    ".gitignore": "b3f10d30b1b0c82ce91bd561ec2c72f5b70d2c1b0c3b4e966cbec7e5a5267e2e",
+    "App.jsx": "1039be481bec5195bb33909103fd4c4f9fc7db4df26299407a06f6dfb9bccdb2",
+    "src/App.jsx": "9ba3d218c6fe073addbbb966fe416f8814bbd3ef3ce5887dc5123f8a77c759d2",
+    "src/i18n.jsx": "eb258e305e6e0acbe33b6075e42d4bbd5efcebc9a46bf5c170d755d212466c38",
+    "qa/fixtures/stripe-refunds/current-live-contracts.json": "a0bd4d47a7913f75d55be7336bd867363413c4396ebf05e0f74d8be348014a32",
+    "qa/fixtures/stripe-refunds/installed-live-baseline.sql": "6e76a080910a2837c0306b9f9238826085e56edf295112913813c0b1e8965cb7",
+    "qa/fixtures/stripe-refunds/production-minimal-postgres.sql": "e6451f98217ecd529db4c6f32bd90fde6ae4d3ce80ad42f47e05324bc9c2435f",
+    "qa/fixtures/stripe-refunds/production-sale-contracts.json": "c04c9bf59926580ee4c585b7e078f0cbb26a4f8303e205755b1895e70557ac31",
+    "qa/stripe-refunds/full-refund.postgres.test.mjs": "0d068c15b2ec26488f26ca60d3a0435ef3d5fee8e9da18d3736dfcbd12ae02e7",
+    "qa/stripe-refunds/limits.test.mjs": "1c251272983402a6139c65e5c22c1180c12f0f3ef690c3f0b9517fe4679a8531",
+    "qa/stripe-refunds/refund-client.test.mjs": "74254cbdaa1fb00f7d8bf2dede4da01576ba7781b8b2fb5708c68098aa8927f4",
+    "qa/stripe-refunds/refund-receipt.test.mjs": "d06efd8a1aab8f02d690943ba37db37e1881c6e0855d6f95fe7d4614df6ffe3a",
+    "qa/stripe-refunds/refund-ui.browser.mjs": "105bf99bc4bb955a7323fad14237b59bc5c643a9a0223fe20bf8feb3d23a7b69",
+    "src/terminalRefundClient.mjs": "f1661126335a66284fa0e5b0c5e45f81ad36828a685f926c955bfe251ea8cd3a",
+    "src/terminalRefundReceipt.mjs": "9b633a3919c9bf6485ef854f5d6953c75ab04f8b8515d5a7d818b82511419a8f",
+    "supabase/config.toml": "4154bb51d8fdbfe89a002c19c510e7af745f48bb3628e1ef99fe7a43ae0acd5e",
+    "supabase/functions/_shared/terminal-live-http.mjs": "35d2d1d2fc5e4eea5b5c4aef4b07251cac2feb3ba70afbee7f6fcfb5aaa75e1e",
+    "supabase/functions/_shared/terminal-live-limits.mjs": "3ed2935c83339532772b5fe73399df486d5058d50ece46575e7bd87e4f4cb2e6",
+    "supabase/functions/_shared/terminal-live-online-core.mjs": "4a868eb591338378e1d9e707eb2014fa0b874eafad5ac1fe97afc71a2e3ba783",
+    "supabase/functions/_shared/terminal-live-refunds.mjs": "09cbd1137a2f4e4666a1ce7233bb217908e1d90298722e1f2ff0e07f3de7ae5a",
+    "supabase/functions/_shared/terminal-live-service.mjs": "02b4b978a0fde6b482c4d242f2e4ae011bd75ab1d16c2fc8d936676d7b387293",
+    "supabase/functions/_shared/terminal-live-stripe.mjs": "9441f0d0ad0dbc0e34e08c9d3ca01e607fa9653bf6f7fda1851b8fd410f2a309",
+    "supabase/functions/terminal-live-payment/index.ts": "adbc517cb4a6735d03013eae7fe57a191173a82034c015584c3daa4983c8b038",
+    "supabase/functions/terminal-live-webhook/index.ts": "39a77905355116cfc777cc0a55883acb7ee9e6df1915404c6210778c43f32ced",
+    "supabase/migrations/20261214224501_terminal_live_full_refunds.sql": "12e72eb00dc17d5ac6ed8b3531993919695f6f7ad9e467b56a54d4edceff9e1c",
+    "terminalRefundClient.mjs": "f1661126335a66284fa0e5b0c5e45f81ad36828a685f926c955bfe251ea8cd3a",
+    "terminalRefundReceipt.mjs": "9b633a3919c9bf6485ef854f5d6953c75ab04f8b8515d5a7d818b82511419a8f"
+  },
+  "deployed_baseline": {
+    "project": "ebhlfghbdfqgrgmtzpti",
+    "functions": [
+      {
+        "slug": "terminal-live-payment",
+        "version": 8,
+        "verify_jwt": true,
+        "files": [
+          {
+            "name": "functions/terminal-live-payment/index.ts",
+            "sha256": "adbc517cb4a6735d03013eae7fe57a191173a82034c015584c3daa4983c8b038"
+          },
+          {
+            "name": "functions/_shared/terminal-live-http.mjs",
+            "sha256": "c348bc24707149adc099b4d37feca4d461aecc495b734c61b13a7ecf09c5160b"
+          },
+          {
+            "name": "functions/_shared/terminal-live-service.mjs",
+            "sha256": "b8815c63d67fede4760a62370f2a094538bd28a3dbab3eac8b5d3a65419d5370"
+          },
+          {
+            "name": "functions/_shared/terminal-live-online-core.mjs",
+            "sha256": "7ea12bb5004291a9a668f373f855a824f208cc01507d995fcbe28ddaea60adc8"
+          },
+          {
+            "name": "functions/_shared/terminal-live-stripe.mjs",
+            "sha256": "9441f0d0ad0dbc0e34e08c9d3ca01e607fa9653bf6f7fda1851b8fd410f2a309"
+          }
+        ]
+      },
+      {
+        "slug": "terminal-live-webhook",
+        "version": 8,
+        "verify_jwt": false,
+        "files": [
+          {
+            "name": "functions/terminal-live-webhook/index.ts",
+            "sha256": "39a77905355116cfc777cc0a55883acb7ee9e6df1915404c6210778c43f32ced"
+          },
+          {
+            "name": "functions/_shared/terminal-live-http.mjs",
+            "sha256": "c348bc24707149adc099b4d37feca4d461aecc495b734c61b13a7ecf09c5160b"
+          },
+          {
+            "name": "functions/_shared/terminal-live-service.mjs",
+            "sha256": "b8815c63d67fede4760a62370f2a094538bd28a3dbab3eac8b5d3a65419d5370"
+          },
+          {
+            "name": "functions/_shared/terminal-live-online-core.mjs",
+            "sha256": "7ea12bb5004291a9a668f373f855a824f208cc01507d995fcbe28ddaea60adc8"
+          },
+          {
+            "name": "functions/_shared/terminal-live-stripe.mjs",
+            "sha256": "9441f0d0ad0dbc0e34e08c9d3ca01e607fa9653bf6f7fda1851b8fd410f2a309"
+          }
+        ]
+      }
+    ]
+  },
+  "original_checkout_dirty_paths": 14,
+  "secret_pattern_matches": 0,
+  "temporary_postgres_cleanup": {
+    "cluster_stopped": true,
+    "temporary_cluster_removed": true,
+    "port": 56510,
+    "host": "127.0.0.1",
+    "real_provider_requests": 0,
+    "old_suites_repeated": false
+  }
+}

@@ -1,3 +1,5 @@
+import { prepareTerminalRefundReceipt } from './terminalRefundReceipt.mjs';
+import { createRefundController } from './terminalRefundClient.mjs';
 import { SalesPosShell, SalesPosWorkspace } from "./src/components/sales/SalesPosShell.jsx";
 import { SalesProductImage as ProductImage, normalizeSalesCatalogSearch } from "./src/components/sales/SalesProductImage.jsx";
 import { LanguageProvider, LanguageSelector, useLanguage, paymentMethodsForLanguage, translateCurrent, currentLanguage, interpolateCurrent } from "./i18n.jsx";
@@ -594,6 +596,7 @@ const STRIPE_TERMINAL_LIVE_SCOPE = import.meta.env.VITE_STRIPE_TERMINAL_SCOPE ==
   import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, "") === "https://ebhlfghbdfqgrgmtzpti.supabase.co";
 const STRIPE_TERMINAL_UI_ENABLED = import.meta.env.VITE_CARD_PAYMENT_MODE === "stripe_terminal" &&
   import.meta.env.VITE_STRIPE_TERMINAL_ENABLED === "true" && STRIPE_TERMINAL_LIVE_SCOPE;
+const STRIPE_TERMINAL_REFUNDS_UI_ENABLED = STRIPE_TERMINAL_LIVE_SCOPE && import.meta.env.VITE_STRIPE_TERMINAL_REFUNDS_ENABLED === "true";
 const STRIPE_TERMINAL_UNAVAILABLE = "Stripe Terminal is disconnected or not configured. Card charges are blocked until the backend verifies Stripe and the reader. Offline payments are not allowed.";
 
 // The one payment-result shape every adapter returns, and the only shape finalizeSuccessfulPayment/
@@ -1912,6 +1915,7 @@ async function supabaseFetch(path, options = {}) {
 async function requestTerminalPayment(input) {
   if (!STRIPE_TERMINAL_LIVE_SCOPE) throw new Error("TERMINAL_LIVE_NOT_CONFIGURED");
   if (input.action === "start" && !STRIPE_TERMINAL_UI_ENABLED) throw new Error("TERMINAL_LIVE_UI_DISABLED");
+  if (input.action === "refund_start" && !STRIPE_TERMINAL_REFUNDS_UI_ENABLED) throw new Error("TERMINAL_LIVE_REFUNDS_UI_DISABLED");
   await ensureFreshSession();
   const token = _supabaseSession?.accessToken;
   if (!token) throw new Error("TERMINAL_AUTH_REQUIRED");
@@ -1926,12 +1930,12 @@ async function requestTerminalPayment(input) {
   return value;
 }
 
-const terminalClosed = new Set(["approved", "declined", "canceled"]);
+const terminalClosed = new Set(["approved", "refunded", "declined", "canceled", "creation_rejected"]);
 const terminalBeforeStart = new Set(["TERMINAL_AUTH_REQUIRED", "TERMINAL_AUTH_INVALID", "TERMINAL_REQUEST_INVALID",
   "TERMINAL_LOCATION_FORBIDDEN", "TERMINAL_CART_SCOPE", "TERMINAL_INVALID_CART", "TERMINAL_QUOTE_CHANGED",
   "TERMINAL_INVALID_DISCOUNT", "TERMINAL_INSUFFICIENT_STOCK", "TERMINAL_TAX_CONFIG", "TERMINAL_DISABLED",
   "TERMINAL_BINDING_UNAVAILABLE", "READER_UNAVAILABLE", "READER_NETWORK_UNSUPPORTED", "STALE_CONNECTIVITY",
-  "TERMINAL_PREVIOUS_PAYMENT_PENDING", "TERMINAL_LIVE_UI_DISABLED", "TERMINAL_LIVE_NOT_CONFIGURED", "TERMINAL_LIVE_SCOPE_DISABLED"]);
+  "TERMINAL_PREVIOUS_PAYMENT_PENDING", "TERMINAL_AMOUNT_LIMIT", "TERMINAL_AMOUNT_LIMIT_NOT_CONFIGURED", "TERMINAL_LIVE_UI_DISABLED", "TERMINAL_LIVE_NOT_CONFIGURED", "TERMINAL_LIVE_SCOPE_DISABLED"]);
 
 function useStripeTerminalCheckout({ enabled, businessId, locationId, onApproved }) {
   const scope = enabled && businessId && locationId ? `nexalvo.terminal.live.operation.v1:${businessId}:${locationId}` : null;
@@ -1965,7 +1969,7 @@ function useStripeTerminalCheckout({ enabled, businessId, locationId, onApproved
       if (action === "inspect" && !pointer) {
         const readiness = await requestTerminalPayment({ action: "readiness", location_id: locationId });
         const pending = readiness.pending?.[0];
-        if (!pending) return update({ ready: readiness.ready === true, attempt: null });
+        if (!pending) return update({ ready: readiness.ready === true, attempt: null, maxAmountMinor: readiness.max_amount_minor ?? null });
         pointer = { operation_id: pending.operation_id, sale_id: pending.sale_id };
         localStorage.setItem(scope, JSON.stringify(pointer));
         return update({ ready: false, attempt: pending });
@@ -1975,16 +1979,16 @@ function useStripeTerminalCheckout({ enabled, businessId, locationId, onApproved
         action: action === "cancel" ? "cancel" : "status", location_id: locationId, operation_id: pointer.operation_id,
       });
       if (result.operation_id !== pointer.operation_id || result.sale_id !== pointer.sale_id || result.currency !== "usd" ||
-          !["processing", "verifying", "approved", "declined", "canceled"].includes(result.state)) throw new Error("TERMINAL_UNCONFIRMED");
+          !["processing", "verifying", "approved", "refunded", "declined", "canceled", "creation_rejected"].includes(result.state)) throw new Error("TERMINAL_UNCONFIRMED");
       if (result.state === "approved" && latest.current.scope === scope) await latest.current.onApproved(result);
       if (terminalClosed.has(result.state)) {
         if (JSON.parse(localStorage.getItem(scope) || "null")?.operation_id === pointer.operation_id) localStorage.removeItem(scope);
-        update({ ready: false, attempt: null, message: result.state === "declined" ? "Declined" : result.state === "canceled" ? "Canceled" : "" });
+        update({ ready: false, attempt: null, message: result.state === "refunded" ? "This payment was refunded." : result.state === "declined" ? "Declined" : result.state === "canceled" ? "Canceled" : result.state === "creation_rejected" ? "Payment was not created. Check the reader before trying again." : "" });
       } else update({ ready: false, attempt: result });
     } catch (error) {
       if (action === "start" && terminalBeforeStart.has(error.message)) {
         if (JSON.parse(localStorage.getItem(scope) || "null")?.operation_id === pointer?.operation_id) localStorage.removeItem(scope);
-        update({ ready: false, attempt: null, message: error.message === "TERMINAL_QUOTE_CHANGED" ? "Sale total changed. Refresh and review the price and tax." : STRIPE_TERMINAL_UNAVAILABLE });
+        update({ ready: false, attempt: null, message: error.message === "TERMINAL_QUOTE_CHANGED" ? "Sale total changed. Refresh and review the price and tax." : error.message === "TERMINAL_AMOUNT_LIMIT" ? "The sale exceeds the configured card limit." : STRIPE_TERMINAL_UNAVAILABLE });
       } else update({ ready: false, attempt: pointer ? { ...pointer, state: "verifying" } : null, message: pointer ? "Verifying payment" : STRIPE_TERMINAL_UNAVAILABLE });
     } finally {
       if (active.current === currentRun) active.current = null;
@@ -3881,7 +3885,7 @@ function AppBody() {
   const phase4WriteGuard = async () => { throw new Error("This Phase 4 ledger is Supabase-managed. Use its server RPC operation instead of legacy local persistence."); };
   const ctx = {
     dark, settings: displaySettings, setSettings, products: catalogProducts, setProducts: setCatalogProducts, inventory: catalogInventory, setInventory: setCatalogInventory,
-    sales: remoteSales, persistSales: persistRemoteSales, cashTx: remoteCashTx, persistCash: phase4WriteGuard,
+    sales: remoteSales, persistSales: persistRemoteSales, reloadSales: remoteSalesOps.reload, reloadCash: reloadRemoteCashTx, cashTx: remoteCashTx, persistCash: phase4WriteGuard,
     expenses: remoteExpenses, setExpenses: phase4WriteGuard, expenseOps: remoteExpenseOps,
     suppliers, setSuppliers, customers, setCustomers, employees, setEmployees,
     locations, setLocations, wasteTx: [], persistWaste: phase4WriteGuard, invTx: catalogInvTx, setInvTx: () => {},
@@ -5112,7 +5116,7 @@ function OrdersView({ dark, sales, persistSales, customers, currentUser, can, sh
   );
 }
 
-function SalesView({ dark: requestedDark, sales, persistSales, products, inventory, setInventory, persistCash, cashTx, settings, locations, employees, customers, setCustomers, invTx, setInvTx, cashRegisters, loyaltyTransactions, setLoyaltyTransactions, loyaltyRewards, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, supabaseSalesOps, reloadInventory, reloadLoyalty, businessId, reportLoadError }) {
+function SalesView({ dark: requestedDark, sales, persistSales, products, inventory, setInventory, persistCash, cashTx, settings, locations, employees, customers, setCustomers, invTx, setInvTx, cashRegisters, loyaltyTransactions, setLoyaltyTransactions, loyaltyRewards, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, supabaseSalesOps, reloadInventory, reloadLoyalty, businessId, reportLoadError, reloadSales, reloadCash }) {
   const dark = false;
   const { translateUI , interpolateUI } = useLanguage();
   const [open, setOpen] = useState(false);
@@ -5174,19 +5178,53 @@ function SalesView({ dark: requestedDark, sales, persistSales, products, invento
           employees={employees} customers={customers} settings={settings}
           loyaltyTransactions={loyaltyTransactions} setLoyaltyTransactions={setLoyaltyTransactions} reloadLoyalty={reloadLoyalty}
           businessAlerts={businessAlerts} setBusinessAlerts={setBusinessAlerts}
-          currentUser={currentUser} can={can} auditLog={auditLog} setAuditLog={setAuditLog} showToast={showToast} reportLoadError={reportLoadError} reloadInventory={reloadInventory} />
+          currentUser={currentUser} can={can} auditLog={auditLog} setAuditLog={setAuditLog} showToast={showToast} reportLoadError={reportLoadError} reloadInventory={reloadInventory} reloadSales={reloadSales} reloadCash={reloadCash} />
       )}
     </div>
   );
 }
 
-function SaleDetailModal({ dark, sale, onClose, products, inventory, setInventory, sales, persistSales, cashTx, persistCash, invTx, setInvTx, locations, employees, customers, settings, loyaltyTransactions, setLoyaltyTransactions, reloadLoyalty, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, reportLoadError, reloadInventory }) {
+function SaleDetailModal({ dark, sale, onClose, products, inventory, setInventory, sales, persistSales, cashTx, persistCash, invTx, setInvTx, locations, employees, customers, settings, loyaltyTransactions, setLoyaltyTransactions, reloadLoyalty, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, reportLoadError, reloadInventory, reloadSales, reloadCash }) {
   const { translateUI , interpolateUI } = useLanguage();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [advancing, setAdvancing] = useState(false);
   const [printPreview, setPrintPreview] = useState(null); // { title, html } | null
-  const cancelled = sale.status === "cancelled";
+  const terminalSale = sale.paymentMethod === "Stripe Terminal";
+  const [refund, setRefund] = useState({ state: "loading", busy: false, code: null });
+  const refundController = useRef(null);
+  const refundCallbacks = useRef(null);
+  const refundAccess = terminalSale && can("reverseSales") && supabaseAuth.hasSession() && STRIPE_TERMINAL_LIVE_SCOPE;
+  refundCallbacks.current = async () => {
+    const refreshes = [reloadSales, reloadInventory, reloadCash, reloadLoyalty];
+    const results = await Promise.allSettled(refreshes.map(fn => typeof fn === "function" ? fn() : Promise.reject(new Error("REFUND_REFRESH_PENDING"))));
+    const stale = results.some(r => r.status === "rejected");
+    if (stale) reportLoadError?.("sales", "reload", "The refund is confirmed. Refresh to see current sale, stock and financial data.");
+    showToast(translateUI(stale ? "Refund confirmed. Some displayed data could not refresh." : "Refund confirmed. Sale, inventory and points reversed."), "good");
+    if (stale) throw new Error("REFUND_REFRESH_PENDING");
+  };
+  useEffect(() => {
+    if (!refundAccess) return;
+    const controller = createRefundController({
+      request: requestTerminalPayment, saleId: sale.id, amountMinor: Math.round(Number(sale.total) * 100),
+      newOperationId: newDbId, onState: setRefund,
+      onCommitted: () => refundCallbacks.current?.(),
+    });
+    refundController.current = controller;
+    void controller.inspect();
+    return () => { controller.dispose(); if (refundController.current === controller) refundController.current = null; };
+  }, [refundAccess, sale.id, sale.total, currentUser?.id]);
+  const cancelled = sale.status === "cancelled" || refund.state === "refunded";
+  const refundCanStart = STRIPE_TERMINAL_REFUNDS_UI_ENABLED && refundAccess && !refund.busy &&
+    ["none", "failed", "canceled"].includes(refund.state) &&
+    !["TERMINAL_REFUND_EXTERNAL_REVIEW_REQUIRED", "TERMINAL_REFUND_PERMISSION_REQUIRED"].includes(refund.code);
+  const refundLabel = refund.state === "refunded" ? "Refund confirmed" :
+    refund.state === "failed" || refund.state === "canceled" ? "Refund not completed" :
+    refund.state === "none" ? "Full refund" : "Verifying refund";
+  const confirmRefund = async () => {
+    setConfirming(false);
+    if (refundCanStart) await refundController.current?.start();
+  };
   const fulfillment = sale.fulfillmentStatus || "Completed";
   const nextStatus = nextFulfillmentStatus(fulfillment);
   const canAdvance = !cancelled && can("manageSales") && fulfillment !== "Completed";
@@ -5218,7 +5256,7 @@ function SaleDetailModal({ dark, sale, onClose, products, inventory, setInventor
   };
 
   const doCancel = async () => {
-    if (busy) return;
+    if (busy || terminalSale) return;
     if (!can("reverseSales")) { showToast("You don't have permission to reverse sales.", "danger"); setConfirming(false); return; }
     setBusy(true);
     try {
@@ -5394,7 +5432,7 @@ function SaleDetailModal({ dark, sale, onClose, products, inventory, setInventor
           <div className="flex flex-col gap-2">
             <GhostButton dark={dark} onClick={() => doPrint(printingService.prepareCustomerReceipt, "Customer Receipt")}><Receipt size={15} />{" "}{translateUI("Customer Receipt")}</GhostButton>
             <GhostButton dark={dark} onClick={() => doPrint(printingService.prepareKitchenTicket, "Kitchen Ticket")}><ScrollText size={15} />{" "}{translateUI("Kitchen Ticket")}</GhostButton>
-            {CARD_PAYMENT_METHODS.includes(sale.paymentMethod) && (
+            {(CARD_PAYMENT_METHODS.includes(sale.paymentMethod) || terminalSale) && (
               <GhostButton dark={dark} onClick={() => doPrint(printingService.preparePaymentReceipt, "Payment Receipt")}><Wallet size={15} />{" "}{translateUI("Payment Receipt")}</GhostButton>
             )}
           </div>
@@ -5408,17 +5446,35 @@ function SaleDetailModal({ dark, sale, onClose, products, inventory, setInventor
           <Check size={16} /> {advancing ? translateUI("Updating…") : (ORDER_STATUS_META[fulfillment]?.action || interpolateUI("Mark as {0}",[nextStatus]))}
         </PrimaryButton>
       )}
+      {terminalSale && can("reverseSales") && (
+        <div role="status" className="rounded-2xl p-3 mb-3" style={{ background: dark ? C.surfaceDark : C.bgLight }}>
+          <div className="font-semibold mb-2">{translateUI(refundLabel)}</div>
+          {!STRIPE_TERMINAL_REFUNDS_UI_ENABLED && !cancelled && <div className="text-xs mb-2">{translateUI("Refunds are not enabled for this store yet.")}</div>}
+          {refund.code && refund.state !== "refunded" && <div className="text-xs mb-2">{translateUI(refund.code === "TERMINAL_REFUND_ACCOUNTING_PENDING"
+            ? "Stripe confirmed the refund. The sale update is still being verified."
+            : "Check the refund status before trying again.")}</div>}
+          {refund.stale && <div className="text-xs mb-2">{translateUI("Refund confirmed. Some displayed data could not refresh.")}</div>}
+          {refund.state === "refunded" && <div className="text-xs mb-2">{interpolateUI("Refund reference: {0}", [refund.refund_id])}</div>}
+          {refund.state === "refunded" && <GhostButton dark={dark} onClick={() => doPrint(record => prepareTerminalRefundReceipt({
+            sale: record, refund, businessName: settings?.businessName || "NEXALVO", language: currentLanguage(),
+            labels: { title: translateUI("Refund receipt"), order: translateUI("Order"), amount: translateUI("Refunded amount"),
+              reference: translateUI("Refund reference"), confirmed: translateUI("Refund confirmed"), originalCard: translateUI("Returned to the original card") },
+          }), translateUI("Refund receipt"))}>{translateUI("Refund receipt")}</GhostButton>}
+          {refundAccess && <GhostButton dark={dark} disabled={refund.busy} onClick={() => refundController.current?.inspect()}>{translateUI("Check refund")}</GhostButton>}
+        </div>
+      )}
       {!cancelled && can("reverseSales") && (
-        <GhostButton dark={dark} full onClick={() => setConfirming(true)} style={{ color: "#FF6B85", borderColor: "#FF6B85", width: "100%" }}>
-          <Undo2 size={15} />{translateUI("Cancel Sale")}</GhostButton>
+        <GhostButton dark={dark} full disabled={terminalSale && !refundCanStart} onClick={() => setConfirming(true)} style={{ color: "#FF6B85", borderColor: "#FF6B85", width: "100%" }}>
+          <Undo2 size={15} />{translateUI(terminalSale ? "Refund full amount" : "Cancel Sale")}</GhostButton>
       )}
       {!cancelled && !can("reverseSales") && (
         <div className="text-xs text-center" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("You don't have permission to reverse sales.")}</div>
       )}
       {confirming && (
-        <ConfirmDialog dark={dark} title={translateUI("Cancel this sale?")}
-          message="This restores the ingredients and packaging back to inventory and records a reversing cash entry. The order stays on record marked as cancelled."
-          confirmLabel="Cancel Sale" onConfirm={doCancel} onCancel={() => setConfirming(false)} />
+        <ConfirmDialog dark={dark} title={terminalSale ? interpolateUI("Refund {0} to the original card?", [fmtMoney(sale.total)]) : translateUI("Cancel this sale?")}
+          message={terminalSale ? translateUI("Confirm all items are returned to inventory. The full amount returns to the original card. Sale, stock and points are reversed only after Stripe confirms.")
+            : "This restores the ingredients and packaging back to inventory and records a reversing cash entry. The order stays on record marked as cancelled."}
+          confirmLabel={terminalSale ? translateUI("Refund full amount") : "Cancel Sale"} onConfirm={terminalSale ? confirmRefund : doCancel} onCancel={() => setConfirming(false)} />
       )}
     </Modal>
   );
@@ -5572,7 +5628,7 @@ function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setIn
   const terminalEnabled = PAYMENT_MODE === "stripe_terminal" && STRIPE_TERMINAL_LIVE_SCOPE && supabaseSalesOps?.remote === true && can("manageSales");
   const terminal = useStripeTerminalCheckout({ enabled: terminalEnabled, businessId, locationId, async onApproved(receipt) {
     const list = await supabaseSalesOps.reload();
-    const sale = list.find(row => row.id === receipt.sale_id && row.paymentMethod === "Stripe Terminal" &&
+    const sale = list.find(row => row.id === receipt.sale_id && row.status === "completed" && row.paymentMethod === "Stripe Terminal" &&
       Math.round(Number(row.total) * 100) === receipt.amount_minor);
     if (!sale) throw new Error("TERMINAL_RECEIPT_PENDING");
     setCompletedSale(sale);
@@ -5678,6 +5734,9 @@ function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setIn
     if (new Set(lineData.map((l) => l.productId)).size !== lineData.length) { setError("The same product can't appear more than once on a sale."); return; }
     if (totalDiscount < 0 || total < 0) { setError("Discount can't make the sale total negative."); return; }
     if (terminal.attempt) { setError("Verifying payment"); return; }
+    if (terminalCard && Number.isSafeInteger(terminal.maxAmountMinor) && Math.round(total * 100) > terminal.maxAmountMinor) {
+      setError(interpolateUI("The card limit is {0} per sale.", [fmtMoney(terminal.maxAmountMinor / 100)])); return;
+    }
     if (terminalCard && (!terminalEnabled || !terminal.ready || terminal.busy)) { setError(STRIPE_TERMINAL_UNAVAILABLE); return; }
     if (terminalCard && selectedReward) { setError(language === "pt-BR" ? "Remova a recompensa para pagar pelo Stripe Terminal." : "Remove the reward to pay with Stripe Terminal."); return; }
     // Cash payments require an active register at this location — this only applies to genuine
@@ -5812,7 +5871,7 @@ function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setIn
         </div>
       ) : terminal.attempt ? (
         <div style={{ color: dark ? C.white : C.black }}>
-          <div role="status" className="font-semibold mb-3">Stripe Terminal · {translateUI(terminal.attempt.state === "processing" ? "Processing" : "Verifying payment")}</div>
+          <div role="status" className="font-semibold mb-3">Stripe Terminal · {translateUI(terminal.attempt.refund_pending ? "Verifying refund" : terminal.attempt.state === "processing" ? "Processing" : "Verifying payment")}</div>
           {Number.isSafeInteger(terminal.attempt.amount_minor) && <div className="text-sm mb-3">{fmtMoney(terminal.attempt.amount_minor / 100)}</div>}
           <div className="flex flex-wrap gap-2">
             <GhostButton dark={dark} disabled={terminal.busy} onClick={() => terminal.run("inspect")}>{language === "pt-BR" ? "Verificar pagamento" : "Check payment"}</GhostButton>
@@ -5942,6 +6001,7 @@ function NewSaleModal({ dark: requestedDark, onClose, products, inventory, setIn
       {error && <div role="alert" className="pos-error">{translateUI(error)}</div>}
       {terminalCard && <div role="status" className="pos-terminal">
         <div className="font-bold">Stripe Terminal · {translateUI(terminal.ready ? "Connected" : "Disconnected")}</div>
+        {terminal.ready && Number.isSafeInteger(terminal.maxAmountMinor) && <div className="text-xs mt-1">{interpolateUI("Card limit per sale: {0}", [fmtMoney(terminal.maxAmountMinor / 100)])}</div>}
         {!terminal.ready && <div className="text-xs mt-1" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI(terminal.message || STRIPE_TERMINAL_UNAVAILABLE)}</div>}
         {terminalEnabled && !terminal.ready && <GhostButton dark={dark} disabled={terminal.busy} onClick={() => terminal.run("inspect")}>{language === "pt-BR" ? "Verificar leitor" : "Check reader"}</GhostButton>}
       </div>}
@@ -8179,7 +8239,7 @@ function CustomerCreateModal({ dark, onClose, customers, setCustomers, currentUs
   );
 }
 
-function CustomerDetailModal({ dark, customerId, onClose, customers, setCustomers, sales, products, inventory, setInventory, persistSales, cashTx, persistCash, invTx, setInvTx, locations, employees, settings, loyaltyTransactions, setLoyaltyTransactions, reloadLoyalty, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, reportLoadError, reloadInventory }) {
+function CustomerDetailModal({ dark, customerId, onClose, customers, setCustomers, sales, products, inventory, setInventory, persistSales, cashTx, persistCash, invTx, setInvTx, locations, employees, settings, loyaltyTransactions, setLoyaltyTransactions, reloadLoyalty, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, reportLoadError, reloadInventory, reloadSales, reloadCash }) {
   const { translateUI , interpolateUI } = useLanguage();
   const customer = (customers || []).find((c) => c.id === customerId);
   const [viewingSale, setViewingSale] = useState(null);
@@ -8326,13 +8386,13 @@ function CustomerDetailModal({ dark, customerId, onClose, customers, setCustomer
           employees={employees} customers={customers} settings={settings}
           loyaltyTransactions={loyaltyTransactions} setLoyaltyTransactions={setLoyaltyTransactions} reloadLoyalty={reloadLoyalty}
           businessAlerts={businessAlerts} setBusinessAlerts={setBusinessAlerts}
-          currentUser={currentUser} can={can} auditLog={auditLog} setAuditLog={setAuditLog} showToast={showToast} reportLoadError={reportLoadError} reloadInventory={reloadInventory} />
+          currentUser={currentUser} can={can} auditLog={auditLog} setAuditLog={setAuditLog} showToast={showToast} reportLoadError={reportLoadError} reloadInventory={reloadInventory} reloadSales={reloadSales} reloadCash={reloadCash} />
       )}
     </Modal>
   );
 }
 
-function CustomersView({ dark, customers, setCustomers, sales, products, inventory, setInventory, persistSales, cashTx, persistCash, invTx, setInvTx, locations, employees, settings, loyaltyTransactions, setLoyaltyTransactions, loyaltyRewards, reloadLoyalty, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, reportLoadError, reloadInventory }) {
+function CustomersView({ dark, customers, setCustomers, sales, products, inventory, setInventory, persistSales, cashTx, persistCash, invTx, setInvTx, locations, employees, settings, loyaltyTransactions, setLoyaltyTransactions, loyaltyRewards, reloadLoyalty, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, reportLoadError, reloadInventory, reloadSales, reloadCash }) {
   const { translateUI } = useLanguage();
   const [query, setQuery] = useState("");
   const [showArchived, setShowArchived] = useState(false);
@@ -8350,7 +8410,7 @@ function CustomersView({ dark, customers, setCustomers, sales, products, invento
   const newThisMonth = (customers || []).filter((c) => { if (!c.createdAt) return false; const d = new Date(c.createdAt); return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear(); }).length;
   const totalPointsOutstanding = (customers || []).reduce((a, c) => a + getLoyaltyBalance(c.id, loyaltyTransactions), 0);
 
-  const passthroughCtx = { products, inventory, setInventory, persistSales, cashTx, persistCash, invTx, setInvTx, locations, employees, settings, loyaltyTransactions, setLoyaltyTransactions, reloadLoyalty, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, reportLoadError, reloadInventory };
+  const passthroughCtx = { products, inventory, setInventory, persistSales, cashTx, persistCash, invTx, setInvTx, locations, employees, settings, loyaltyTransactions, setLoyaltyTransactions, reloadLoyalty, businessAlerts, setBusinessAlerts, currentUser, can, auditLog, setAuditLog, showToast, reportLoadError, reloadInventory, reloadSales, reloadCash };
 
   return (
     <div>

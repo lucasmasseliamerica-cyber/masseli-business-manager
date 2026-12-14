@@ -1,0 +1,7 @@
+project_id = "nexalvo"
+
+[functions.terminal-live-payment]
+verify_jwt = true
+
+[functions.terminal-live-webhook]
+verify_jwt = false
