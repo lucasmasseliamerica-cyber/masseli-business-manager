@@ -1,1 +1,5 @@
 node_modules/
+
+dist/
+supabase/.temp/
+qa/stripe-refunds/.refund-ui.generated.jsx
