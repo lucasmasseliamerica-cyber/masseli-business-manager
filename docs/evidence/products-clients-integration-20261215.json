@@ -1,0 +1,42 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_20261215_37",
+  "scope": "Only new integration differences; accepted historical suites not executed",
+  "checks": [
+    {
+      "name": "Current Sales and full refund components preserved",
+      "status": "PASS"
+    },
+    {
+      "name": "Product HTTP 408 preserves unknown result and blocks another write",
+      "status": "PASS"
+    },
+    {
+      "name": "Product HTTP 504 preserves unknown result and blocks another write",
+      "status": "PASS"
+    },
+    {
+      "name": "Truncated successful product response stays unknown",
+      "status": "PASS"
+    },
+    {
+      "name": "Wrong business in product receipt stays unknown",
+      "status": "PASS"
+    },
+    {
+      "name": "Exact successful product receipt is accepted",
+      "status": "PASS"
+    },
+    {
+      "name": "Explicit product rejection does not masquerade as unknown",
+      "status": "PASS"
+    },
+    {
+      "name": "Catalog reload preserves reference and resolves image for current Sales",
+      "status": "PASS"
+    }
+  ],
+  "total": 8,
+  "passed": 8,
+  "production_mutations": 0,
+  "network_requests": 0
+}

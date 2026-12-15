@@ -1,3 +1,5 @@
+> Atualização posterior: o piloto real de US$ 1 e seu estorno foram concluídos. Consulte [a continuação atual](NEXALVO_CONTINUACAO_20261215.md). O texto abaixo registra o estado anterior ao piloto.
+
 # Retomada — Stripe integrada instalada em 15/12/2026
 
 A implementação de estorno integral foi instalada em produção com criação de cobranças e estornos desabilitada. O piloto real integrado ainda não foi executado. Este registro atualiza os estados anteriores de configuração; nenhuma suíte física/TEST já aceita foi repetida.

@@ -1,0 +1,43 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_RELEASE_20261215_39",
+  "result": "PASS",
+  "new_checks": [
+    {
+      "name": "Active catalog identities normalize name and SKU",
+      "status": "PASS"
+    },
+    {
+      "name": "Inactive catalog history remains editable",
+      "status": "PASS"
+    },
+    {
+      "name": "New identity can reuse inactive history; reactivation respects active identities",
+      "status": "PASS"
+    },
+    {
+      "name": "Archived customer phone and email remain protected",
+      "status": "PASS"
+    },
+    {
+      "name": "Customer can edit its own contact",
+      "status": "PASS"
+    },
+    {
+      "name": "Concurrent product rejection reports the exact friendly field error",
+      "status": "PASS"
+    },
+    {
+      "name": "Concurrent customer create and edit reject duplicate contacts clearly",
+      "status": "PASS"
+    }
+  ],
+  "accepted_source_fingerprints_preserved": [
+    "SalesView",
+    "NewSaleModal",
+    "SaleDetailModal",
+    "useStripeTerminalCheckout"
+  ],
+  "network_requests": 0,
+  "production_mutations": 0,
+  "historical_accepted_suites_reexecuted": 0
+}

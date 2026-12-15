@@ -1,0 +1,77 @@
+{
+  "case": "QA_STRIPE_COMMERCIAL_MAIN_20261215_38",
+  "result": "COMMERCIAL_CONFIGURATION_ACTIVE",
+  "authorization": {
+    "location_choice": "ok, operaremos na main location",
+    "limit_usd": 500,
+    "pilot_reused": "QA_STRIPE_LIVE_PILOT_20261215_36",
+    "new_financial_operations": 0
+  },
+  "scope": {
+    "project": "ebhlfghbdfqgrgmtzpti",
+    "business_id": "79243ce0-9f79-4439-951f-45e620f8429f",
+    "stripe_account_id": "acct_1RChJIAxUgIf3rQ1",
+    "location_id": "bb958330-77b0-43d6-9c8f-6023f2cbcc16",
+    "location_name": "Main Location",
+    "reader_id": "tmr_GxN19gtfZq6qgI",
+    "serial_number": "713-201-437",
+    "stripe_location_id": "tml_GKxSFw7f4cxsmO"
+  },
+  "controls": {
+    "scope_enabled": true,
+    "binding_enabled": true,
+    "binding_max_amount_minor": 50000,
+    "server_max_amount_minor": 50000,
+    "server_allow_charges": true,
+    "server_allow_refunds": true,
+    "frontend_enabled": true,
+    "frontend_refunds_enabled": true,
+    "server_digests_verified_utc": "2026-12-15T11:33:30.6450010Z"
+  },
+  "deployment": {
+    "id": "dpl_CCZbziTqNw1ahrpKLuBvkFvjgRS5",
+    "state": "READY",
+    "alias": "masseli-business-manager.vercel.app",
+    "source_commit": "18fc40270fee477ff103bb31cca79b99fd40c6aa"
+  },
+  "readonly_verification": {
+    "ui_location": "Main Location",
+    "ui_readiness": "Disconnected",
+    "charge_button_enabled": false,
+    "stripe_dashboard_after_refresh": "Offline",
+    "stripe_reader_last_seen_local": "Dec 14, 10:39 PM",
+    "empty_inspection_modal_closed": true,
+    "utc": "2026-12-15T11:39:25.7327961Z"
+  },
+  "operational_stock": {
+    "ingredient_name": "test acai bucket",
+    "main_stock_row_present": false,
+    "effective_available_qty": 0,
+    "unit": "Liters",
+    "negative_stock_allowed": false,
+    "adjustments_performed": 0
+  },
+  "history": {
+    "payment_count_before": 1,
+    "payment_count_after": 1,
+    "refund_count_before": 1,
+    "refund_count_after": 1,
+    "pending_payments": 0,
+    "pending_refunds": 0,
+    "pilot_original_location_id": "75f814f3-a2de-4f19-990a-5ea7f652bb31",
+    "historical_attempts_refunds_unchanged": true
+  },
+  "preserved": [
+    "Stripe API key and signing secret",
+    "Reader registration, firmware and standalone configuration",
+    "Business currency, timezone and tax settings",
+    "All inventory and catalog data",
+    "Original checkout with 14 modified paths",
+    "Unpublished products/clients candidate c2ff7aa290275c8600642191774d3dfb12d7cbaa"
+  ],
+  "remaining": [
+    "Reader must be online for actual sales; no new physical or financial test is required for this configuration.",
+    "Inventory entries for the actual Main Location operation remain to be registered using the app workflow.",
+    "Continue block 2: production photos infrastructure, candidate release and remaining product/customer acceptance."
+  ]
+}

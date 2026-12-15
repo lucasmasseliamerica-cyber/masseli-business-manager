@@ -1,0 +1,23 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_20261215_37",
+  "result": "PASS",
+  "checks": [
+    "Shared Sales image renders resolved private photo",
+    "Imported ProductModal renders blob preview through current Sales image component",
+    "HTTP504 after upload preserves object and blocks save",
+    "Closing and reopening cannot replay uncertain save"
+  ],
+  "real_network_requests": 0,
+  "production_mutations": 0,
+  "accepted_historical_suites_executed": 0,
+  "simulated_requests": [
+    {
+      "path": "/storage/v1/object/nexalvo-product-images/79243ce0-9f79-4439-951f-45e620f8429f/caa6a9cf-bda8-4a38-9aa4-fce48b1453b6/fb91915a-a2d5-4da0-967c-4446c75cde14.png",
+      "method": "POST"
+    },
+    {
+      "path": "/rest/v1/rpc/fn_save_product",
+      "method": "POST"
+    }
+  ]
+}
