@@ -139,7 +139,7 @@ test('New integrated full-refund financial scenarios', {timeout:240000}, async t
    sql("do $$ declare r record;begin for r in select p.oid,p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' loop execute format('revoke all on function %s from public,anon,authenticated,service_role',r.oid::regprocedure);execute format('grant execute on function %s to service_role',r.oid::regprocedure);if r.proname not in ('fn_next_order_no','fn_record_inventory_movement') then execute format('grant execute on function %s to authenticated',r.oid::regprocedure);end if;end loop;for r in select tablename from pg_tables where schemaname='public' loop execute format('alter table public.%I enable row level security',r.tablename);end loop;end;$$;revoke create on schema public from public,anon,authenticated,service_role;");
    sql(fs.readFileSync(path.join(fixtures,'installed-live-baseline.sql'),'utf8'));
    for(const f of JSON.parse(fs.readFileSync(path.join(fixtures,'current-live-contracts.json'),'utf8')))sql(f.definition+';');
-   sql(fs.readFileSync(path.join(root,'supabase/migrations/20261214224501_terminal_live_full_refunds.sql'),'utf8'));
+   sql(fs.readFileSync(path.join(root,'supabase/migrations/20261214234858_terminal_live_full_refunds.sql'),'utf8'));
 
    await t.test('Successful full refund restores original ledger quantities and points once',async()=>{
      seed();const f=provider();assert.equal((await f.start()).state,'refunded');

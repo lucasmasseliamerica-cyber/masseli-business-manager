@@ -1,0 +1,118 @@
+{
+  "utc": "2026-12-15T00:28:17.228Z",
+  "implementation_commit": "e3da20e6c930f29185e95e56f912cd2850abe533",
+  "implementation_merge": "6ceaf5a2940aa7d51c9a8bc0e5902dde7c7f0414",
+  "frontend_deployment": "dpl_2N6HV5sFXScsG523Pow3xcSBrxeP",
+  "payment_function": {
+    "version": 9,
+    "verify_jwt": true,
+    "exact_source_verified": true
+  },
+  "webhook_function": {
+    "version": 9,
+    "verify_jwt": false,
+    "exact_source_verified": true
+  },
+  "migration": {
+    "name": "terminal_live_full_refunds",
+    "applied_version": "20261214234858",
+    "original_cli_version": "20261214224501",
+    "source_path": "supabase/migrations/20261214234858_terminal_live_full_refunds.sql",
+    "sha256": "12e72eb00dc17d5ac6ed8b3531993919695f6f7ad9e467b56a54d4edceff9e1c",
+    "sql_bytes_unchanged": true,
+    "reapply": false
+  },
+  "server_controls": {
+    "keys_or_webhook_secrets_changed": false,
+    "financial_operations": 0,
+    "settings": [
+      {
+        "name": "STRIPE_TERMINAL_LIVE_ALLOW_REFUNDS",
+        "expected_value": "false",
+        "digest_verified": true
+      },
+      {
+        "name": "STRIPE_TERMINAL_LIVE_MAX_AMOUNT_MINOR",
+        "expected_value": "200",
+        "digest_verified": true
+      },
+      {
+        "name": "STRIPE_TERMINAL_LIVE_ALLOW_CHARGES",
+        "expected_value": "false",
+        "digest_verified": true
+      }
+    ],
+    "all_verified": true,
+    "utc": "2026-12-15T00:23:22.4126493Z",
+    "project": "ebhlfghbdfqgrgmtzpti"
+  },
+  "health": {
+    "utc": "2026-12-15T00:25:22.768Z",
+    "url": "https://masseli-business-manager.vercel.app",
+    "asset": "/assets/index-BwJHxMpC.js",
+    "asset_sha256": "c46f4f9c4d9bd8d3952111804f65784f409084dc0ed3882434a09372838244bd",
+    "gates": {
+      "charges_blocked": true,
+      "refunds_blocked": true,
+      "production_project": true,
+      "publishable_key": true
+    },
+    "preflight_status": 204,
+    "unsigned_webhook_status": 400,
+    "unsigned_webhook_code": "TERMINAL_SIGNATURE_INVALID",
+    "financial_operations": 0
+  },
+  "stripe_key": {
+    "name": "NEXALVO LIVE SUPABASE",
+    "permissions_own_account": {
+      "Accounts": "Read",
+      "Payment Intents": "Write",
+      "Terminal Locations": "Read",
+      "Terminal Readers": "Write",
+      "Charges and Refunds": "Write"
+    },
+    "connected_account_permissions": 0,
+    "saved_and_reopened": true,
+    "new_key_created": false,
+    "key_value_revealed": false
+  },
+  "destination": {
+    "id": "we_1UmeLKAxUgIf3rQ1HgLC2dPn",
+    "active": true,
+    "events": [
+      "payment_intent.canceled",
+      "payment_intent.created",
+      "payment_intent.payment_failed",
+      "payment_intent.succeeded",
+      "refund.created",
+      "refund.failed",
+      "refund.updated"
+    ],
+    "event_count_after_save": 7,
+    "signing_secret_changed": false
+  },
+  "live_database": {
+    "scopes": 0,
+    "bindings": 0,
+    "attempts": 0,
+    "refunds": 0
+  },
+  "real_financial_operations": 0,
+  "approved_commercial_limit_minor": 50000,
+  "pilot_limit_minor": 200,
+  "pilot_not_run": true,
+  "next_pilot_proposal": {
+    "location_id": "75f814f3-a2de-4f19-990a-5ea7f652bb31",
+    "location_name": "test location",
+    "product_id": "a749fca3-e410-4d8c-b8dd-9ae2a4aafc0c",
+    "product_name": "test acai 12",
+    "quantity": 1,
+    "price_minor": 1100,
+    "discount_minor": 1000,
+    "total_minor": 100,
+    "full_refund_minor": 100,
+    "inventory_before": "0.350",
+    "inventory_after_refund": "0.350",
+    "authorization_pending": true
+  }
+}

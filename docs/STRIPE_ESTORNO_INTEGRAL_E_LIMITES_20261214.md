@@ -31,7 +31,7 @@ Um limite do servidor inválido bloqueia novas cobranças, preservando a leitura
 
 Base do frontend: main, commit d417b273bf986890330cb0780a9616edd4c59132. O backend LIVE já estava implantado no Supabase, versão 8, mas não estava versionado em main. Esta alteração importa essa base e acrescenta os módulos de limite/estorno. Os hashes da base implantada estão em [evidence/stripe-integrated-refunds-20261214.json](evidence/stripe-integrated-refunds-20261214.json).
 
-Aplicar somente a migração 20261214224501_terminal_live_full_refunds.sql ao projeto de produção. Ela verifica as assinaturas/definições existentes antes de alterar o esquema, cria duas tabelas privadas com RLS e cinco RPCs exclusivos de service_role. Não executar db push para reproduzir o histórico antigo, nem executar as fixtures de QA em produção.
+Aplicar somente a migração 20261214234858_terminal_live_full_refunds.sql ao projeto de produção. Ela verifica as assinaturas/definições existentes antes de alterar o esquema, cria duas tabelas privadas com RLS e cinco RPCs exclusivos de service_role. Não executar db push para reproduzir o histórico antigo, nem executar as fixtures de QA em produção.
 
 As funções payment e webhook compartilham o mesmo código. Preservar verify_jwt=true em terminal-live-payment e verify_jwt=false em terminal-live-webhook; o webhook autentica a assinatura HMAC da Stripe.
 
@@ -47,13 +47,15 @@ As funções payment e webhook compartilham o mesmo código. Preservar verify_jw
 
 Os testes novos validam o código. Não substituem uma compra e um estorno reais pela integração nem encerram as demais pendências do aplicativo.
 
-## Ativação ainda necessária
+## Estado de implantação e próximos passos
 
-1. Acrescentar Refunds Write, somente em In your account, à chave existente NEXALVO LIVE SUPABASE, preservando as quatro permissões atuais. Não criar/rotacionar outra chave.
-2. No destino LIVE NEXALVO LIVE Supabase, manter os quatro eventos de PaymentIntent e acrescentar refund.created, refund.updated e refund.failed. Preservar URL, versão, escopo e signing secret.
-3. Confirmar o vínculo da loja e preparar o piloto de até US$ 2 com o mesmo leitor LIVE, sem novo pareamento.
-4. Com valor, loja e cartão autorizados expressamente, executar uma venda integrada, observar a entrega da Stripe e estornar integralmente pela interface. Conferir venda, estoque, caixa e pontos.
-5. Somente após aceitação do piloto liberar o limite operacional aprovado, de até US$ 500, em servidor e vínculo.
+A implantação e a configuração foram concluídas em 15/12. A chave existente recebeu Charges and Refunds Write somente na própria conta; as quatro permissões anteriores e zero permissões em contas conectadas foram preservadas. O destino LIVE ativo agora escuta os quatro eventos de PaymentIntent e refund.created, refund.updated e refund.failed.
+
+Servidor e frontend mantêm criação de cobranças e estornos desabilitada. O limite explícito do servidor é de 200 centavos, com digest conferido. Nenhum escopo, vínculo ou pagamento integrado foi habilitado/criado.
+
+A migração foi renomeada para 20261214234858, versão atribuída pelo Supabase ao aplicá-la, sem alteração do SQL; não reaplicar. O relatório de testes anterior conserva os caminhos do commit testado. A correspondência com a implantação está em [evidence/stripe-integrated-release-20261215.json](evidence/stripe-integrated-release-20261215.json).
+
+Ainda faltam autorização e execução de um piloto integrado real, confirmação da entrega dos eventos, conferência do estorno e liberação do teto comercial. A unidade principal está sem estoque no produto com receita; existe uma proposta de US$ 1 na unidade test location, detalhada em [RETOMADA_STRIPE_ESTORNOS_IMPLANTADOS_20261215.md](RETOMADA_STRIPE_ESTORNOS_IMPLANTADOS_20261215.md). Não criar estoque nem aumentar o limite para forçar o ensaio.
 
 ## Recuperação
 
