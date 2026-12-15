@@ -1,0 +1,46 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_RELEASE_20261215_39",
+  "postgres_version": "postgres (PostgreSQL) 17.11",
+  "result": "PASS",
+  "new_checks": [
+    {
+      "name": "New migrations compile and preserve inactive historical duplicates",
+      "status": "PASS"
+    },
+    {
+      "name": "Photo metadata matches the accepted private bucket contract",
+      "status": "PASS"
+    },
+    {
+      "name": "Concurrent product_name writers cannot duplicate identity",
+      "status": "PASS"
+    },
+    {
+      "name": "Concurrent product_sku writers cannot duplicate identity",
+      "status": "PASS"
+    },
+    {
+      "name": "Identity uniqueness stays within each company",
+      "status": "PASS"
+    },
+    {
+      "name": "Reactivation cannot create an active duplicate or remove history",
+      "status": "PASS"
+    },
+    {
+      "name": "Concurrent customer_email writers cannot duplicate identity",
+      "status": "PASS"
+    },
+    {
+      "name": "Concurrent customer_phone writers cannot duplicate identity",
+      "status": "PASS"
+    },
+    {
+      "name": "Archived customer contacts remain protected by existing index rules",
+      "status": "PASS"
+    }
+  ],
+  "production_connections": 0,
+  "real_payments": 0,
+  "historical_accepted_suites_reexecuted": 0
+}

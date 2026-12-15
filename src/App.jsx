@@ -88,10 +88,10 @@ function validateProductDraft(product, { products = [], inventory = null } = {})
   if (!category) return { ok: false, error: "Product category is required." };
   if (category.length > 80) return { ok: false, error: "Product category must have 80 characters or fewer." };
   if (description.length > 1000) return { ok: false, error: "Description must have 1000 characters or fewer." };
-  const duplicateName = products.find((item) => item.id !== product?.id && item.name?.trim().toLowerCase() === name.toLowerCase());
-  if (duplicateName) return { ok: false, error: "Another product already uses this name." };
-  const duplicateSku = sku && products.find((item) => item.id !== product?.id && item.sku?.trim().toLowerCase() === sku.toLowerCase());
-  if (duplicateSku) return { ok: false, error: "Another product already uses this SKU." };
+  const duplicateName = products.find((item) => item.active !== false && item.id !== product?.id && item.name?.trim().toLowerCase() === name.toLowerCase());
+  if (product?.active !== false && duplicateName) return { ok: false, error: "Another active product already uses this name." };
+  const duplicateSku = sku && products.find((item) => item.active !== false && item.id !== product?.id && item.sku?.trim().toLowerCase() === sku.toLowerCase());
+  if (product?.active !== false && duplicateSku) return { ok: false, error: "Another active product already uses this SKU." };
   const price = Number(product?.price);
   if (product?.price === "" || !Number.isFinite(price) || price < 0) return { ok: false, error: "Selling price must be a valid number, zero or greater." };
   const rawImage = String(product?.image || product?.imageUrl || "").trim();
@@ -211,9 +211,9 @@ function validateCustomerProfile(customers, { customerId = null, name, phone, em
   if (trimmedBirthday && (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedBirthday) || Number.isNaN(birthdayDate.getTime()) || birthdayDate.toISOString().slice(0, 10) !== trimmedBirthday || trimmedBirthday > todayStr())) {
     return { success: false, error: "Enter a valid birthday that is not in the future." };
   }
-  const duplicate = findDuplicateCustomer((customers || []).filter((candidate) => candidate.id !== customerId), { name: trimmedName, phone: trimmedPhone, email: trimmedEmail });
+  const duplicate = findDuplicateCustomer((customers || []).filter((candidate) => candidate.id !== customerId).map((candidate) => ({ ...candidate, active: true })), { name: trimmedName, phone: trimmedPhone, email: trimmedEmail });
   if (duplicate?.matchType === "phone" || duplicate?.matchType === "email") {
-    return { success: false, error: `Another active customer already uses this ${duplicate.matchType}.` };
+    return { success: false, error: duplicate.matchType === "phone" ? "Another customer already uses this phone. Check active and archived customers." : "Another customer already uses this email. Check active and archived customers." };
   }
   return { success: true, values: { name: trimmedName, phone: trimmedPhone, email: trimmedEmail, birthday: trimmedBirthday } };
 }
@@ -2250,6 +2250,11 @@ const supabaseRest = {
       body: JSON.stringify(rows),
     });
     const body = await res.json().catch(() => null);
+    if (!res.ok && table === "customers" && body?.code === "23505") {
+      const message = String(body?.message || "");
+      if (message.includes("customers_business_phone_unique")) throw new Error("Another customer already uses this phone. Check active and archived customers.");
+      if (message.includes("customers_business_email_unique")) throw new Error("Another customer already uses this email. Check active and archived customers.");
+    }
     if (!res.ok) throw new Error(`upsert ${table} failed (${res.status}): ${JSON.stringify(body)}`);
     return body;
   },
@@ -2268,6 +2273,11 @@ const supabaseRest = {
       method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(patch),
     });
     const body = await res.json().catch(() => null);
+    if (!res.ok && table === "customers" && body?.code === "23505") {
+      const message = String(body?.message || "");
+      if (message.includes("customers_business_phone_unique")) throw new Error("Another customer already uses this phone. Check active and archived customers.");
+      if (message.includes("customers_business_email_unique")) throw new Error("Another customer already uses this email. Check active and archived customers.");
+    }
     if (!res.ok) throw new Error(`update ${table} failed (${res.status}): ${JSON.stringify(body)}`);
     if (expected && (!Array.isArray(body) || !body.length)) {
       const error = new Error("This record changed in another session. Reload before saving your changes.");
@@ -2306,7 +2316,14 @@ const supabaseRest = {
       let productReply;
       try { productReply = await res.json(); }
       catch (cause) { if (res.ok) throw unknownProductWrite(cause); }
-      if (!res.ok) throw new Error("Product save was rejected (HTTP " + res.status + ").");
+      if (!res.ok) {
+        if (productReply?.code === "23505") {
+          const message = String(productReply?.message || "");
+          if (message.includes("products_active_name_unique")) throw new Error("Another active product already uses this name.");
+          if (message.includes("products_active_sku_unique")) throw new Error("Another active product already uses this SKU.");
+        }
+        throw new Error("The server rejected this product. Review its fields before saving again.");
+      }
       if (!productReply || Array.isArray(productReply) || productReply.id !== args.p_product_id ||
           productReply.business_id !== args.p_business_id) throw unknownProductWrite();
       return productReply;

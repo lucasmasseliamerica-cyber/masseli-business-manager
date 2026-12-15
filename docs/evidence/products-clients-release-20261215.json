@@ -1,0 +1,42 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_RELEASE_20261215_39",
+  "production_project": "ebhlfghbdfqgrgmtzpti",
+  "database_migrations_applied": true,
+  "migrations": [
+    {
+      "version": "20261215120842",
+      "name": "product_photos_private_storage",
+      "sha256": "33d16b16ab6124f915eddf9c0928de4fc59fc9e8569a5529a470099672888c9b"
+    },
+    {
+      "version": "20261215120848",
+      "name": "product_catalog_identity_guard",
+      "sha256": "5385a47e6037a3ce0c4a9966c5bee6f4c3649fe25813566c6552e6650ef37285"
+    }
+  ],
+  "private_bucket": {
+    "public": false,
+    "max_bytes": 5242880,
+    "mime_types": [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ],
+    "tenant_policies": 4
+  },
+  "isolated_database_new_checks": 9,
+  "new_ui_boundary_checks": 7,
+  "build_passed": true,
+  "security_advisor_new_issues": 0,
+  "historical_accepted_suites_reexecuted": 0,
+  "real_charges": 0,
+  "real_refunds": 0,
+  "products_deleted": 0,
+  "customers_deleted": 0,
+  "stripe_configuration": "Commercial Main location preserved: LIVE, max USD500, charge/refund enabled",
+  "remaining_block2": [
+    "Operational product create/edit/photo persistence in the current PDV",
+    "Customer loyalty earn and reversal through a completed sale"
+  ],
+  "release_status": "Prepared; source publication receipt tracked separately"
+}
