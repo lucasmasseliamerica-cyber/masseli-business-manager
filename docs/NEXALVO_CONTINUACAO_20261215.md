@@ -2,11 +2,15 @@
 
 Este registro distingue aceites históricos, implantação e trabalho novo. Não reabrir casos encerrados nem executar suas suítes novamente.
 
-## 1. Stripe integrada
+## 1. Stripe integrada — piloto aceito e configuração comercial ativa
 
-O caso QA_STRIPE_LIVE_PILOT_20261215_36 encerrou a primeira compra real pelo NEXALVO: pedido #1018, US$ 1, PaymentIntent confirmado, estorno integral confirmado, estoque restaurado e caixa líquido zero. Houve uma cobrança bem-sucedida e um estorno. As três entregas observadas ao webhook responderam HTTP 200. A primeira tentativa retornou 409 antes da reserva e não criou pagamento.
+O caso QA_STRIPE_LIVE_PILOT_20261215_36 confirmou pedido #1018 de US$ 1, estorno integral, estoque restaurado e caixa líquido zero. Não repetir a cobrança/estorno.
 
-Os controles foram restaurados para false no servidor, frontend, escopo e vínculo. O teto comercial aprovado é US$ 500. Falta escolher a unidade comercial (Main Location ou test location); o vínculo desabilitado atual pertence a test location. Não repetir a compra/estorno para essa decisão. Preservar a chave, webhook, cadastro do leitor e standalone. O recibo completo está em evidence/stripe-live-pilot-20261215.json.
+O proprietário escolheu Main Location. O caso QA_STRIPE_COMMERCIAL_MAIN_20261215_38 habilitou o vínculo dessa unidade e o teto de US$ 500 no servidor e vínculo, com criação/estorno ativos no frontend e backend. A unidade test location não mantém outro vínculo do mesmo leitor. O histórico do piloto conserva sua unidade original.
+
+A conferência atualizada mostra a V660p Offline e a interface bloqueia cobrança. A Main Location não tem saldo registrado do insumo da receita. Não foram criadas transações nem ajustados saldos nesta ativação. A configuração comercial deve permanecer ativa; o bloqueio temporário do fim do piloto é um estado histórico.
+
+Consulte STRIPE_MAIN_LOCATION_ATIVA_20261215.md e evidence/stripe-commercial-main-20261215.json. O código candidato do bloco2 continua separado e não publicado.
 
 ## 2. Produtos e clientes — candidata preparada, ainda não publicada
 
@@ -31,4 +35,4 @@ O backup USB de 10/12 antecede as alterações recentes. Restauração integral 
 
 ## Estado da execução
 
-Caso novo: QA_PRODUCTS_CLIENTS_20261215_37. Branch local automation/nexalvo-products-clients-20261215. Zero alteração de produção nesta etapa. Checkout original com 14 caminhos modificados preservado.
+Caso novo: QA_PRODUCTS_CLIENTS_20261215_37. Branch local automation/nexalvo-products-clients-20261215. O caso37 não alterou produção. Depois dele, o caso38 ativou somente a configuração comercial descrita no bloco1. Checkout original com 14 caminhos modificados preservado.
