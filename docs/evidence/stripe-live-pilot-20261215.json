@@ -1,0 +1,103 @@
+{
+  "case": "QA_STRIPE_LIVE_PILOT_20261215_36",
+  "result": "LIVE_USD1_CHARGE_AND_FULL_REFUND_CONFIRMED",
+  "source_commit": "18fc40270fee477ff103bb31cca79b99fd40c6aa",
+  "scope": {
+    "account": "acct_1RChJIAxUgIf3rQ1",
+    "reader": "tmr_GxN19gtfZq6qgI",
+    "serial": "713-201-437",
+    "business": "79243ce0-9f79-4439-951f-45e620f8429f",
+    "location": "75f814f3-a2de-4f19-990a-5ea7f652bb31"
+  },
+  "authorization": {
+    "charge_minor": 100,
+    "currency": "usd",
+    "full_refund": true,
+    "full_restock": true,
+    "one_successful_payment_only": true
+  },
+  "initial_attempt": {
+    "result": "HTTP409 before reservation",
+    "payment_created": false,
+    "reader_later_observed": "Offline",
+    "exact_error_body": "not captured"
+  },
+  "retry": {
+    "preconditions": "User confirmed screen awake and Wi-Fi connected; fresh Stripe Dashboard Online; SQL zero attempts and refunds. Original marker preserved.",
+    "marker": "charge-retry1-click-requested.json"
+  },
+  "payment": {
+    "operation_id": "7217fd58-4787-499a-88a1-1da3d7a5cb54",
+    "sale_id": "9159d612-f87d-4073-b51e-b7fe26e1b105",
+    "order_no": 1018,
+    "payment_intent_id": "pi_3UmmRLAxUgIf3rQ14xxJ5WEu",
+    "amount_minor": 100,
+    "stripe_status": "succeeded",
+    "stripe_confirmed": true,
+    "committed_at": "2026-12-15T03:30:36.895931Z"
+  },
+  "refund": {
+    "operation_id": "5392f2f7-0f55-448d-ae84-2e9bf16a336a",
+    "refund_id": "re_3UmmRLAxUgIf3rQ14Tu4ZRxq",
+    "amount_minor": 100,
+    "state": "refunded",
+    "stripe_status": "succeeded",
+    "committed_at": "2026-12-15T03:34:00.867710Z"
+  },
+  "accounting": {
+    "sale_status": "cancelled",
+    "cash_income_usd": 1,
+    "cash_expense_usd": 1,
+    "cash_net_usd": 0,
+    "cash_entry_count": 2,
+    "inventory_before_liters": 0.35,
+    "inventory_sale_change_liters": -0.35,
+    "inventory_refund_change_liters": 0.35,
+    "inventory_final_liters": 0.35,
+    "inventory_entry_count": 2,
+    "customer_id": null,
+    "loyalty": "walk-in; no customer points applicable"
+  },
+  "webhook": {
+    "post_responses": [
+      {
+        "utc": "2026-12-15T03:30:14.552000Z",
+        "http": 200
+      },
+      {
+        "utc": "2026-12-15T03:30:37.251000Z",
+        "http": 200
+      },
+      {
+        "utc": "2026-12-15T03:34:01.152000Z",
+        "http": 200
+      }
+    ],
+    "event_types": "not inferred from HTTP log alone"
+  },
+  "restored": {
+    "scope_enabled": false,
+    "binding_enabled": false,
+    "server_allow_charges": false,
+    "server_allow_refunds": false,
+    "server_max_amount_minor": 200,
+    "server_three_digests_verified_at": "2026-12-15T03:35:25.3907852Z",
+    "frontend_enabled": false,
+    "frontend_refunds_enabled": false,
+    "deployment": "dpl_3FetxaAeqhb1qfwgFFcB8uwsL43r",
+    "deployment_state": "READY",
+    "official_alias": "masseli-business-manager.vercel.app"
+  },
+  "preserved": {
+    "key": true,
+    "webhook_secret": true,
+    "reader_standalone_configuration": true,
+    "original_repository": true,
+    "old_test_suites_not_repeated": true
+  },
+  "pending": [
+    "Commercial activation with approved USD500 ceiling is not enabled by this pilot.",
+    "Full application completion remains subject to existing project backlog; this record accepts only the actual charge/refund flow.",
+    "Card issuer posting time and Stripe processing fees are external to the app ledger."
+  ]
+}

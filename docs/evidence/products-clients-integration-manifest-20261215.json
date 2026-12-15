@@ -1,0 +1,102 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_20261215_37",
+  "base_commit": "18fc40270fee477ff103bb31cca79b99fd40c6aa",
+  "qa_source_sha256": "faf6628259f3031544c2c747d07203c44d4fdbb89838fc53032a7eedbba9128a",
+  "base_app_sha256": "9ba3d218c6fe073addbbb966fe416f8814bbd3ef3ce5887dc5123f8a77c759d2",
+  "integrated_app_sha256": "1ec0e55b60b2f87f402ce9a5b908f2963932b05180fd7db9beaac480c1330692",
+  "copied_declarations": [
+    {
+      "name": "normalizeProductImageUrl",
+      "sha256": "85a85fc095500ec4933d95028c79539652197be2ccd28fb1b4369ac7d0ddea32"
+    },
+    {
+      "name": "PRODUCT_IMAGE_BUCKET",
+      "sha256": "3950c041aa77d3686617f559e3f74de825e4925f24f24555fd0346b4d7bd4b60"
+    },
+    {
+      "name": "PRODUCT_IMAGE_MAX_BYTES",
+      "sha256": "7c4701006c1606662a1e5c89b17b91b9f669d138f2cb5d2cbe8a290dc525f7a6"
+    },
+    {
+      "name": "PRODUCT_IMAGE_TYPES",
+      "sha256": "aa289bc8259be7a63d176341ca31afb4ad5ded9634e7e1b2300197beecf93b49"
+    },
+    {
+      "name": "PRODUCT_IMAGE_UUID_PART",
+      "sha256": "7d9dcd36d234ab77c837a96f8861c2af3d905b3bf16e66914aa4f3a69997f484"
+    },
+    {
+      "name": "PRODUCT_IMAGE_STORAGE_PATTERN",
+      "sha256": "5e12449f06b8861149c35c53c497c268bb597f4a86281992da4332af0234d212"
+    },
+    {
+      "name": "parseProductImageStorageReference",
+      "sha256": "541aa7ee2d1078260a21a3f6f4f1085161c00a0f8053c15786706fb727c76e43"
+    },
+    {
+      "name": "normalizeProductImageReference",
+      "sha256": "ca9ace5a32ba61ca76aa96f21160681d5e8d21727049021b29dad1d2e284b77f"
+    },
+    {
+      "name": "validateProductImageFile",
+      "sha256": "a70ebf7c21266cfcb30942b02204db7f00ff4db0ffa9273b52dd90b519a304e8"
+    },
+    {
+      "name": "buildProductImageStorageReference",
+      "sha256": "2f7342151d25471bdbe71115f014fc3819f5cde107a4b2cd44bdfa72fb642cd0"
+    },
+    {
+      "name": "validateProductDraft",
+      "sha256": "4884ae204bcad601729d682e4bfc2d38793fa6087c2bfc103d9f8a1239862947"
+    },
+    {
+      "name": "encodeStorageObjectPath",
+      "sha256": "7fb196621f1d639550d55f9cd7e6c85b8bf0560ef4aae3a8b37c7866e160fb8c"
+    },
+    {
+      "name": "uncertainProductPhotoWrites",
+      "sha256": "797d4a01611462093e31e6a767dec573a34422ce7ac814440698fa7ced4a9cb7"
+    },
+    {
+      "name": "supabaseProductImages",
+      "sha256": "287ef9bf5428a4f1f8d5453c781cba5c6531146cdab2f0ca91eb82156b979bfb"
+    },
+    {
+      "name": "validateCustomerProfile",
+      "sha256": "bbc866cc50e3954619434c26f046f52e732d0ee6d94215f4920bef2963db5d3f"
+    },
+    {
+      "name": "useSupabaseProducts",
+      "sha256": "9173afaf1ed303627021d40be2766aa1650fc4cc5430ce13a13c14a71a781cc3"
+    },
+    {
+      "name": "ProductsView",
+      "sha256": "ede5dd4ff8f068a5fd033d56cd48223f3886d036aae4c4489ffbaa614c2346d6"
+    },
+    {
+      "name": "ProductModal",
+      "sha256": "bda77ea94a2c75139f4fbe058a0e370688d91c4dd82b01d2c13ee01eb027d7b3"
+    },
+    {
+      "name": "createCustomer",
+      "sha256": "0566282f5f9252a6ec5aa341c9cb821dd12d6061536bc6fbd9dbd8286ad65aac"
+    },
+    {
+      "name": "updateCustomer",
+      "sha256": "5962813a7207a86558b3a0ebf2f5f7c4103d19d8ebe8c6331a2a6cdb3c562ecf"
+    },
+    {
+      "name": "restoreCustomer",
+      "sha256": "fa9647334c882fd26ad80f7068bdcea1545c1ce761e0ba0c8dee143c95b046ef"
+    }
+  ],
+  "missing_translations_added": 11,
+  "production_mutations": 0,
+  "accepted_suites_reexecuted": 0,
+  "pending": "Not published. Production private photo bucket/policies, operational product/PDV verification, concurrent duplicate protection and loyalty remain open.",
+  "new_guard": "Product HTTP408/5xx, truncated JSON and wrong receipt identity stay unconfirmed; deactivation reports uncertainty.",
+  "evidence_files": [
+    "products-clients-integration-20261215.json",
+    "products-clients-browser-integration-20261215.json"
+  ]
+}

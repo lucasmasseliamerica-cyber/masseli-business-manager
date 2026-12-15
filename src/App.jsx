@@ -11,6 +11,213 @@ import {
   TrendingUp, TrendingDown, PackagePlus, PackageMinus, Flame, Edit2, Check,
   LogOut, Lock, ShieldAlert, Undo2, ScrollText,
 } from "lucide-react";
+import { Upload } from "lucide-react";
+
+// Catalog/customer integration from accepted QA; preserve current Sales and Stripe.
+function normalizeProductImageUrl(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw || raw.length > 2048) return "";
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+const PRODUCT_IMAGE_BUCKET = "nexalvo-product-images";
+
+const PRODUCT_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+
+const PRODUCT_IMAGE_TYPES = new Map([
+  ["image/jpeg", "jpg"],
+  ["image/png", "png"],
+  ["image/webp", "webp"],
+]);
+
+const PRODUCT_IMAGE_UUID_PART = "[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
+
+const PRODUCT_IMAGE_STORAGE_PATTERN = new RegExp(`^storage://${PRODUCT_IMAGE_BUCKET}/(${PRODUCT_IMAGE_UUID_PART})/(${PRODUCT_IMAGE_UUID_PART})/(${PRODUCT_IMAGE_UUID_PART})\\.(jpg|png|webp)$`, "i");
+
+function parseProductImageStorageReference(value) {
+  const match = typeof value === "string" ? value.trim().match(PRODUCT_IMAGE_STORAGE_PATTERN) : null;
+  if (!match) return null;
+  return {
+    reference: match[0],
+    bucket: PRODUCT_IMAGE_BUCKET,
+    businessId: match[1],
+    productId: match[2],
+    objectId: match[3],
+    extension: match[4].toLowerCase(),
+    path: `${match[1]}/${match[2]}/${match[3]}.${match[4].toLowerCase()}`,
+  };
+}
+
+function normalizeProductImageReference(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return "";
+  return parseProductImageStorageReference(raw)?.reference || normalizeProductImageUrl(raw);
+}
+
+function validateProductImageFile(file) {
+  if (!file || typeof file !== "object") return { ok: false, error: "Choose an image file." };
+  const contentType = String(file.type || "").toLowerCase();
+  const extension = PRODUCT_IMAGE_TYPES.get(contentType);
+  if (!extension) return { ok: false, error: "Use a JPEG, PNG, or WebP image." };
+  const size = Number(file.size);
+  if (!Number.isFinite(size) || size <= 0) return { ok: false, error: "The selected image is empty or invalid." };
+  if (size > PRODUCT_IMAGE_MAX_BYTES) return { ok: false, error: "Product images must be 5 MB or smaller." };
+  return { ok: true, extension, contentType, size };
+}
+
+function buildProductImageStorageReference(businessId, productId, objectId, extension) {
+  const ref = `storage://${PRODUCT_IMAGE_BUCKET}/${businessId}/${productId}/${objectId}.${extension}`;
+  const parsed = parseProductImageStorageReference(ref);
+  if (!parsed) throw new Error("A safe product image path could not be created.");
+  return parsed.reference;
+}
+
+function validateProductDraft(product, { products = [], inventory = null } = {}) {
+  const name = String(product?.name || "").trim();
+  const sku = String(product?.sku || "").trim();
+  const category = String(product?.category || "").trim();
+  const description = String(product?.description || "").trim();
+  if (!name) return { ok: false, error: "Product name is required." };
+  if (name.length > 120) return { ok: false, error: "Product name must have 120 characters or fewer." };
+  if (sku.length > 80) return { ok: false, error: "SKU must have 80 characters or fewer." };
+  if (!category) return { ok: false, error: "Product category is required." };
+  if (category.length > 80) return { ok: false, error: "Product category must have 80 characters or fewer." };
+  if (description.length > 1000) return { ok: false, error: "Description must have 1000 characters or fewer." };
+  const duplicateName = products.find((item) => item.id !== product?.id && item.name?.trim().toLowerCase() === name.toLowerCase());
+  if (duplicateName) return { ok: false, error: "Another product already uses this name." };
+  const duplicateSku = sku && products.find((item) => item.id !== product?.id && item.sku?.trim().toLowerCase() === sku.toLowerCase());
+  if (duplicateSku) return { ok: false, error: "Another product already uses this SKU." };
+  const price = Number(product?.price);
+  if (product?.price === "" || !Number.isFinite(price) || price < 0) return { ok: false, error: "Selling price must be a valid number, zero or greater." };
+  const rawImage = String(product?.image || product?.imageUrl || "").trim();
+  const image = normalizeProductImageReference(rawImage);
+  if (rawImage && !image) return { ok: false, error: "Product image must be a valid upload reference or HTTPS URL up to 2048 characters." };
+  const recipe = Array.isArray(product?.recipe) ? product.recipe : [];
+  const seen = new Set();
+  const safeRecipe = [];
+  for (const row of recipe) {
+    if (!row?.itemId) return { ok: false, error: "Every recipe ingredient must reference a valid inventory item." };
+    const item = inventory?.find((candidate) => candidate.id === row.itemId);
+    if (inventory && !item) return { ok: false, error: "Every recipe ingredient must reference a valid inventory item." };
+    if (product?.active !== false && item?.active === false) return { ok: false, error: "An active product cannot use an inactive inventory item." };
+    const quantity = Number(row.qty);
+    if (row.qty === "" || row.qty === null || row.qty === undefined || !Number.isFinite(quantity) || quantity <= 0) return { ok: false, error: "Every recipe ingredient needs a quantity greater than zero." };
+    if (seen.has(row.itemId)) return { ok: false, error: "The recipe lists the same ingredient more than once — remove the duplicate before saving." };
+    seen.add(row.itemId);
+    safeRecipe.push({ itemId: row.itemId, qty: quantity });
+  }
+  return { ok: true, value: { ...product, name, sku, category, description, price: round2(price), image, recipe: safeRecipe } };
+}
+
+function encodeStorageObjectPath(path) {
+  return path.split("/").map((part) => encodeURIComponent(part)).join("/");
+}
+
+const uncertainProductPhotoWrites = new Map();
+
+const supabaseProductImages = {
+  async upload(file, businessId, productId) {
+    const validation = validateProductImageFile(file);
+    if (!validation.ok) throw new Error(validation.error);
+    const reference = buildProductImageStorageReference(businessId, productId, newDbId(), validation.extension);
+    const object = parseProductImageStorageReference(reference);
+    try {
+      const res = await supabaseFetch(`/storage/v1/object/${encodeURIComponent(object.bucket)}/${encodeStorageObjectPath(object.path)}`, {
+        method: "POST",
+        headers: { "Content-Type": validation.contentType, "x-upsert": "false" },
+        body: file,
+      });
+      if (!res.ok) {
+        const rejection = new Error(`Image upload was rejected (HTTP ${res.status}).`);
+        rejection.uploadUncertain = res.status === 408 || res.status >= 500;
+        throw rejection;
+      }
+      return reference;
+    } catch (cause) {
+      const error = new Error(cause?.message || "The product image could not be uploaded.");
+      error.objectReference = reference;
+      // A gateway timeout/5xx or lost transport can follow an accepted Storage write. Preserve
+      // its unique path for reconciliation; deleting/reuploading blindly can race the upload.
+      error.uploadUncertain = cause?.uploadUncertain !== false;
+      error.commitUncertain = error.uploadUncertain;
+      error.cause = cause;
+      throw error;
+    }
+  },
+
+  async remove(reference) {
+    const object = parseProductImageStorageReference(reference);
+    if (!object) return false;
+    const res = await supabaseFetch(`/storage/v1/object/${encodeURIComponent(object.bucket)}`, {
+      method: "DELETE",
+      body: JSON.stringify({ prefixes: [object.path] }),
+    });
+    if (!res.ok && res.status !== 404) throw new Error(`Image cleanup was rejected (HTTP ${res.status}).`);
+    return true;
+  },
+
+  async createSignedUrls(references, expiresIn = 600) {
+    const objects = [...new Map((references || []).map((reference) => {
+      const object = parseProductImageStorageReference(reference);
+      return object ? [object.path, object] : null;
+    }).filter(Boolean)).values()];
+    const result = new Map();
+    if (!objects.length) return result;
+    const res = await supabaseFetch(`/storage/v1/object/sign/${encodeURIComponent(PRODUCT_IMAGE_BUCKET)}`, {
+      method: "POST",
+      body: JSON.stringify({ expiresIn, paths: objects.map((object) => object.path) }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !Array.isArray(body)) throw new Error(`Product photo access could not be authorized (HTTP ${res.status}).`);
+    const expectedOrigin = new URL(SUPABASE_URL).origin;
+    const byPath = new Map(objects.map((object) => [object.path, object.reference]));
+    for (const row of body) {
+      const reference = byPath.get(row?.path);
+      const signedValue = row?.signedURL || row?.signedUrl;
+      if (!reference || typeof signedValue !== "string") continue;
+      try {
+        // Supabase Storage signs multiple paths with a relative /object/sign/... URL.
+        // Resolve that trusted API-relative form under /storage/v1, not at the origin root.
+        const normalizedSignedValue = signedValue.startsWith("/object/sign/")
+          ? `/storage/v1${signedValue}`
+          : signedValue;
+        const signedUrl = new URL(normalizedSignedValue, expectedOrigin);
+        if (signedUrl.protocol === "https:" && signedUrl.origin === expectedOrigin && signedUrl.pathname.startsWith(`/storage/v1/object/sign/${PRODUCT_IMAGE_BUCKET}/`)) {
+          result.set(reference, signedUrl.href);
+        }
+      } catch {
+        // A malformed entry fails closed to the product placeholder.
+      }
+    }
+    return result;
+  },
+};
+
+function validateCustomerProfile(customers, { customerId = null, name, phone, email, birthday }) {
+  const trimmedName = (name || "").trim();
+  const trimmedPhone = (phone || "").trim();
+  const trimmedEmail = (email || "").trim();
+  const trimmedBirthday = (birthday || "").trim();
+  if (!trimmedName) return { success: false, error: "Enter a name." };
+  if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) return { success: false, error: "Enter a valid email address." };
+  const phoneDigits = normalizePhone(trimmedPhone);
+  if (trimmedPhone && (phoneDigits.length < 7 || phoneDigits.length > 15)) return { success: false, error: "Enter a valid phone number with 7 to 15 digits." };
+  const birthdayDate = trimmedBirthday ? new Date(`${trimmedBirthday}T00:00:00Z`) : null;
+  if (trimmedBirthday && (!/^\d{4}-\d{2}-\d{2}$/.test(trimmedBirthday) || Number.isNaN(birthdayDate.getTime()) || birthdayDate.toISOString().slice(0, 10) !== trimmedBirthday || trimmedBirthday > todayStr())) {
+    return { success: false, error: "Enter a valid birthday that is not in the future." };
+  }
+  const duplicate = findDuplicateCustomer((customers || []).filter((candidate) => candidate.id !== customerId), { name: trimmedName, phone: trimmedPhone, email: trimmedEmail });
+  if (duplicate?.matchType === "phone" || duplicate?.matchType === "email") {
+    return { success: false, error: `Another active customer already uses this ${duplicate.matchType}.` };
+  }
+  return { success: true, values: { name: trimmedName, phone: trimmedPhone, email: trimmedEmail, birthday: trimmedBirthday } };
+}
+
 
 /* ============================== THEME TOKENS ============================== */
 const C = {
@@ -1207,13 +1414,13 @@ function getCustomerStats(customerId, sales) {
 
 async function createCustomer({ name, phone, email, birthday, notes }, ctx) {
   const { customers, setCustomers, currentUser, auditLog, setAuditLog } = ctx;
-  const trimmedName = (name || "").trim();
-  if (!trimmedName) return { success: false, error: "Enter a name." };
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return { success: false, error: "Enter a valid email address." };
+  const validation = validateCustomerProfile(customers, { name, phone, email, birthday });
+  if (!validation.success) return validation;
+  const values = validation.values;
   const now = nowISO();
-  const customer = { id: newDbId(), name: trimmedName, phone: (phone || "").trim(), email: (email || "").trim(), birthday: birthday || "", notes: notes || "", active: true, createdAt: now, updatedAt: now };
+  const customer = { id: newDbId(), ...values, notes: (notes || "").trim(), active: true, createdAt: now, updatedAt: now };
   await setCustomers([customer, ...customers]);
-  await logAudit(auditLog, setAuditLog, currentUser, "Customer Created", trimmedName);
+  await logAudit(auditLog, setAuditLog, currentUser, "Customer Created", customer.name);
   return { success: true, customer };
 }
 
@@ -1221,11 +1428,15 @@ async function updateCustomer(customerId, patch, ctx) {
   const { customers, setCustomers, currentUser, auditLog, setAuditLog } = ctx;
   const existing = customers.find((c) => c.id === customerId);
   if (!existing) return { success: false, error: "Customer not found." };
-  const name = (patch.name ?? existing.name ?? "").trim();
-  const email = (patch.email ?? existing.email ?? "").trim();
-  if (!name) return { success: false, error: "Enter a name." };
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { success: false, error: "Enter a valid email address." };
-  const updated = { ...existing, name, phone: (patch.phone ?? existing.phone ?? "").trim(), email, birthday: patch.birthday ?? existing.birthday, notes: patch.notes ?? existing.notes, updatedAt: nowISO() };
+  const validation = validateCustomerProfile(customers, {
+    customerId,
+    name: patch.name ?? existing.name,
+    phone: patch.phone ?? existing.phone,
+    email: patch.email ?? existing.email,
+    birthday: patch.birthday ?? existing.birthday,
+  });
+  if (!validation.success) return validation;
+  const updated = { ...existing, ...validation.values, notes: (patch.notes ?? existing.notes ?? "").trim(), updatedAt: nowISO() };
   await setCustomers(customers.map((c) => (c.id === customerId ? updated : c)));
   await logAudit(auditLog, setAuditLog, currentUser, "Customer Updated", updated.name);
   return { success: true, customer: updated };
@@ -1245,6 +1456,8 @@ async function restoreCustomer(customerId, ctx) {
   const { customers, setCustomers, currentUser, auditLog, setAuditLog } = ctx;
   const existing = customers.find((c) => c.id === customerId);
   if (!existing) return { success: false, error: "Customer not found." };
+  const validation = validateCustomerProfile(customers, { customerId, name: existing.name, phone: existing.phone, email: existing.email, birthday: existing.birthday });
+  if (!validation.success) return validation;
   await setCustomers(customers.map((c) => (c.id === customerId ? { ...c, active: true, updatedAt: nowISO() } : c)));
   await logAudit(auditLog, setAuditLog, currentUser, "Customer Restored", existing.name);
   return { success: true };
@@ -2081,6 +2294,23 @@ const supabaseRest = {
       const error = new Error(fnName === "fn_create_sale" ? "Connection interrupted. The sale may already have been saved. Retry saving this same sale without taking another payment." : "Connection interrupted. This operation may already have been saved. Refresh and check the history before trying again.");
       error.commitUncertain = true; error.cause = cause; throw error;
     }
+    if (fnName === "fn_save_product") {
+      const unknownProductWrite = (cause = null) => {
+        _unconfirmedRpcWrite = { fnName, at: Date.now() };
+        const error = new Error("The product save result is unknown. Refresh and verify the product before saving or uploading again.");
+        error.commitUncertain = true;
+        error.cause = cause;
+        return error;
+      };
+      if (res.status === 408 || res.status >= 500) throw unknownProductWrite();
+      let productReply;
+      try { productReply = await res.json(); }
+      catch (cause) { if (res.ok) throw unknownProductWrite(cause); }
+      if (!res.ok) throw new Error("Product save was rejected (HTTP " + res.status + ").");
+      if (!productReply || Array.isArray(productReply) || productReply.id !== args.p_product_id ||
+          productReply.business_id !== args.p_business_id) throw unknownProductWrite();
+      return productReply;
+    }
     const body = await res.json().catch(() => null);
     if (!res.ok) throw new Error(`rpc ${fnName} failed (${res.status}): ${JSON.stringify(body)}`);
     return body;
@@ -2437,16 +2667,30 @@ function useSupabaseProducts(businessId, reportLoadError, clearLoadError) {
       if (!byProduct.has(r.product_id)) byProduct.set(r.product_id, []);
       byProduct.get(r.product_id).push({ itemId: r.inventory_item_id, qty: Number(r.qty_per_unit || 0) });
     }
+    const privateImageReferences = (rows || []).map((row) => row.image_url).filter((value) => parseProductImageStorageReference(value));
+    let signedImages = new Map();
+    let imageAuthorizationFailed = false;
+    try {
+      signedImages = await supabaseProductImages.createSignedUrls(privateImageReferences);
+      imageAuthorizationFailed = privateImageReferences.some((reference) => !signedImages.has(reference));
+      if (imageAuthorizationFailed) reportLoadError?.("productImages", "initial", "One or more product photos could not be loaded securely. Product data remains available.");
+      else clearLoadError?.("productImages");
+    } catch {
+      imageAuthorizationFailed = true;
+      reportLoadError?.("productImages", "initial", "Product photos could not be loaded securely. Product data remains available.");
+    }
     const mapped = (rows || []).map((r) => ({
       id: r.id, name: r.name, sku: r.sku || "", category: r.category || "", price: Number(r.price || 0),
       active: r.active !== false, description: r.description || "", image: r.image_url || "",
+      imageDisplayUrl: normalizeProductImageUrl(r.image_url || "") || signedImages.get(r.image_url) || "",
+      imageLoadFailed: imageAuthorizationFailed && !!parseProductImageStorageReference(r.image_url) && !signedImages.has(r.image_url),
       recipe: byProduct.get(r.id) || [], createdAt: r.created_at, updatedAt: r.updated_at,
     }));
     previousRef.current = mapped;
     setData(mapped);
     clearLoadError?.("products"); // only reached once BOTH selects above have succeeded
     return mapped;
-  }, [businessId, clearLoadError]);
+  }, [businessId, clearLoadError, reportLoadError]);
 
   useEffect(() => { reload().catch((e) => { console.error("Supabase products load failed", e); reportLoadError?.("products", "initial", e.message); }); }, [reload, reportLoadError]);
 
@@ -2468,6 +2712,9 @@ function useSupabaseProducts(businessId, reportLoadError, clearLoadError) {
         p_name: null, p_sku: null, p_category: null, p_price: null, p_active: null,
         p_description: null, p_image_url: null, p_recipe: null };
     } else {
+      const validation = validateProductDraft(product, { products: previousRef.current || [] });
+      if (!validation.ok) throw new Error(validation.error);
+      const safeProduct = validation.value;
       // The form always carries the product's full desired recipe (populated from the existing
       // recipe on open, mutated via add/update/remove ingredient) — there is no "don't touch the
       // recipe" mode in the current UI, so this is never sent as null from save(). An empty array
@@ -2477,7 +2724,7 @@ function useSupabaseProducts(businessId, reportLoadError, clearLoadError) {
       // — ProductModal.save() already validates this before calling persist(), so this is defense
       // in depth for any future caller, not the primary check. A product must never be saved with
       // fewer ingredients than what was actually requested, without the caller finding out why.
-      const recipeRows = product.recipe || [];
+      const recipeRows = safeProduct.recipe;
       const seenIngredientIds = new Set();
       for (const r of recipeRows) {
         if (!isUuid(r.itemId)) throw new Error("Recipe contains an ingredient with an invalid or missing inventory item.");
@@ -2487,9 +2734,9 @@ function useSupabaseProducts(businessId, reportLoadError, clearLoadError) {
         seenIngredientIds.add(r.itemId);
       }
       args = { p_business_id: businessId, p_product_id: productId, p_operation: "upsert",
-        p_name: String(product.name || "").trim(), p_sku: product.sku || null, p_category: product.category || null,
-        p_price: (() => { const n = Number(product.price); if (!Number.isFinite(n) || n < 0) throw new Error("Selling price must be a finite number, zero or greater."); return n; })(), p_active: product.active !== false,
-        p_description: product.description || null, p_image_url: product.image || product.imageUrl || null,
+        p_name: safeProduct.name, p_sku: safeProduct.sku || null, p_category: safeProduct.category,
+        p_price: safeProduct.price, p_active: safeProduct.active !== false,
+        p_description: safeProduct.description || null, p_image_url: safeProduct.image || null,
         p_recipe: recipeRows.map((r) => ({ inventory_item_id: r.itemId, qty_per_unit: Number(r.qty) })) };
     }
 
@@ -3884,7 +4131,7 @@ function AppBody() {
 
   const phase4WriteGuard = async () => { throw new Error("This Phase 4 ledger is Supabase-managed. Use its server RPC operation instead of legacy local persistence."); };
   const ctx = {
-    dark, settings: displaySettings, setSettings, products: catalogProducts, setProducts: setCatalogProducts, inventory: catalogInventory, setInventory: setCatalogInventory,
+    dark, businessId, settings: displaySettings, setSettings, products: catalogProducts, setProducts: setCatalogProducts, inventory: catalogInventory, setInventory: setCatalogInventory,
     sales: remoteSales, persistSales: persistRemoteSales, reloadSales: remoteSalesOps.reload, reloadCash: reloadRemoteCashTx, cashTx: remoteCashTx, persistCash: phase4WriteGuard,
     expenses: remoteExpenses, setExpenses: phase4WriteGuard, expenseOps: remoteExpenseOps,
     suppliers, setSuppliers, customers, setCustomers, employees, setEmployees,
@@ -7428,7 +7675,7 @@ function PaymentModal({ dark, po, onClose, purchaseOrders, persistPO, purchaseOp
 }
 
 /* ============================== PRODUCTS ============================== */
-function ProductsView({ dark, products, setProducts, inventory, settings, currentUser, can, auditLog, setAuditLog, showToast }) {
+function ProductsView({ dark, businessId, products, setProducts, inventory, settings, currentUser, can, auditLog, setAuditLog, showToast }) {
   const { translateUI , interpolateUI } = useLanguage();
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -7445,16 +7692,19 @@ function ProductsView({ dark, products, setProducts, inventory, settings, curren
           const profit = round2(p.price - cost);
           const margin = p.price ? round2((profit / p.price) * 100) : 0;
           return (
-            <div key={p.id} onClick={() => { if (canEdit) { setEditing(p); setModal(true); } }} className="py-3 border-b last:border-b-0" style={{ borderColor: dark ? C.borderDark : C.borderLight, cursor: canEdit ? "pointer" : "default" }}>
-              <div className="flex items-center justify-between mb-1">
-                <div className="font-semibold text-sm" style={{ color: dark ? C.white : C.black }}>{p.name}</div>
-                <div className="font-extrabold text-sm" style={{ color: dark ? C.white : C.black }}>{fmtMoney(p.price)}</div>
+            <div key={p.id} onClick={() => { if (canEdit) { setEditing(p); setModal(true); } }} className="py-3 border-b last:border-b-0 flex gap-3 items-center" style={{ borderColor: dark ? C.borderDark : C.borderLight, cursor: canEdit ? "pointer" : "default" }}>
+              <ProductImage product={p} dark={dark} size={58} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-3 mb-1">
+                  <div className="font-semibold text-sm truncate" style={{ color: dark ? C.white : C.black }}>{p.name}</div>
+                  <div className="font-extrabold text-sm shrink-0" style={{ color: dark ? C.white : C.black }}>{fmtMoney(p.price)}</div>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs truncate" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI(p.category)}{canSeeCost ? interpolateUI(" · Cost {0}",[fmtMoney(cost)]) : ""}</span>
+                  {canSeeCost && <span className="text-xs font-bold shrink-0" style={{ color: margin >= 40 ? C.lime : margin >= 20 ? C.yellow : "#FF6B85" }}>{translateUI("Margin")}{" "}{fmtPct(margin)}</span>}
+                </div>
+                {!p.active && <Badge dark={dark} tone="warn">{translateUI("INACTIVE")}</Badge>}
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-xs" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI(p.category)}{canSeeCost ? interpolateUI(" · Cost {0}",[fmtMoney(cost)]) : ""}</span>
-                {canSeeCost && <span className="text-xs font-bold" style={{ color: margin >= 40 ? C.lime : margin >= 20 ? C.yellow : "#FF6B85" }}>{translateUI("Margin")}{" "}{fmtPct(margin)}</span>}
-              </div>
-              {!p.active && <Badge dark={dark} tone="warn">{translateUI("INACTIVE")}</Badge>}
             </div>
           );
         })}
@@ -7462,82 +7712,136 @@ function ProductsView({ dark, products, setProducts, inventory, settings, curren
       {!canEdit && <div className="text-xs mt-3 text-center" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("You don't have permission to edit products, recipes, or costs.")}</div>}
 
       {modal && canEdit && (
-        <ProductModal dark={dark} onClose={() => setModal(false)} product={editing} products={products} setProducts={setProducts}
+        <ProductModal dark={dark} businessId={businessId} onClose={() => setModal(false)} product={editing} products={products} setProducts={setProducts}
           inventory={inventory} settings={settings} currentUser={currentUser} can={can} auditLog={auditLog} setAuditLog={setAuditLog} showToast={showToast} />
       )}
     </div>
   );
 }
 
-function ProductModal({ dark, onClose, product, products, setProducts, inventory, settings, currentUser, can, auditLog, setAuditLog, showToast }) {
+function ProductModal({ dark, businessId, onClose, product, products, setProducts, inventory, settings, currentUser, can, auditLog, setAuditLog, showToast }) {
   const { translateUI , interpolateUI } = useLanguage();
+  const productIdRef = useRef(product?.id || newDbId());
   const [name, setName] = useState(product?.name || "");
   const [sku, setSku] = useState(product?.sku || "");
   const [category, setCategory] = useState(product?.category || settings.productCategories[0]);
   const [price, setPrice] = useState(product?.price ?? 0);
   const [active, setActive] = useState(product?.active ?? true);
   const [description, setDescription] = useState(product?.description || "");
+  const existingImageReference = normalizeProductImageReference(product?.image || product?.imageUrl || "");
+  const [image, setImage] = useState(normalizeProductImageUrl(existingImageReference));
+  const [pendingImageFile, setPendingImageFile] = useState(null);
+  const [pendingImagePreview, setPendingImagePreview] = useState("");
+  const [removeExistingImage, setRemoveExistingImage] = useState(false);
   const [recipe, setRecipe] = useState(product?.recipe || []);
 
   const cost = round2(recipe.reduce((sum, r) => { const it = inventory.find((i) => i.id === r.itemId); return sum + (it ? it.costPerUnit * r.qty : 0); }, 0));
   const profit = round2(price - cost);
   const margin = price ? round2((profit / price) * 100) : 0;
 
-  const addIngredient = () => setRecipe([...recipe, { itemId: inventory[0]?.id, qty: 1 }]);
+  const availableIngredient = inventory.find((item) => item.active !== false && !recipe.some((row) => row.itemId === item.id));
+  const addIngredient = () => {
+    if (!availableIngredient) { setError("No additional active inventory item is available for this recipe."); return; }
+    setRecipe([...recipe, { itemId: availableIngredient.id, qty: 1 }]);
+    setError("");
+  };
   const updateIngredient = (idx, patch) => setRecipe(recipe.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
   const removeIngredient = (idx) => setRecipe(recipe.filter((_, i) => i !== idx));
 
-  const [error, setError] = useState("");
+  const [error, setError] = useState(uncertainProductPhotoWrites.get(`${businessId}/${productIdRef.current}`) || "");
   const [submitting, setSubmitting] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [imageOutcomeUnknown, setImageOutcomeUnknown] = useState(uncertainProductPhotoWrites.has(`${businessId}/${productIdRef.current}`));
+
+  useEffect(() => {
+    if (!pendingImageFile) { setPendingImagePreview(""); return undefined; }
+    const previewUrl = URL.createObjectURL(pendingImageFile);
+    setPendingImagePreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [pendingImageFile]);
+
+  const selectImageFile = (event) => {
+    if (submitting || imageOutcomeUnknown) return;
+    const file = event.target.files?.[0] || null;
+    event.target.value = "";
+    if (!file) return;
+    const validation = validateProductImageFile(file);
+    if (!validation.ok) { setError(validation.error); return; }
+    setPendingImageFile(file);
+    setImage("");
+    setRemoveExistingImage(false);
+    setError("");
+  };
+
+  const removeProductImage = () => {
+    if (submitting || imageOutcomeUnknown) return;
+    setPendingImageFile(null);
+    setImage("");
+    setRemoveExistingImage(true);
+    setError("");
+  };
 
   const save = async () => {
-    if (submitting) return;
+    if (submitting || imageOutcomeUnknown) return;
     setError("");
     if (!can("manageRecipesAndCosts")) { setError("You don't have permission to edit products."); return; }
-    if (!name.trim()) { setError("Product name is required."); return; }
-    const priceNum = Number(price);
-    if (price === "" || !Number.isFinite(priceNum) || priceNum < 0) { setError("Selling price must be a valid number, zero or greater."); return; }
-
-    // Every recipe row is validated explicitly here, before anything is sent anywhere. An
-    // ingredient that doesn't resolve to a real inventory item, or has an invalid quantity, is
-    // rejected with a clear message and the save is blocked — it must never be silently dropped
-    // from the payload, which would leave the product saved with fewer ingredients than the form
-    // actually shows.
-    for (const r of recipe) {
-      if (!r.itemId || !inventory.some((i) => i.id === r.itemId)) { setError("Every recipe ingredient must reference a valid inventory item."); return; }
-      const qtyNum = Number(r.qty);
-      if (r.qty === "" || r.qty === null || r.qty === undefined || !Number.isFinite(qtyNum) || qtyNum <= 0) { setError("Every recipe ingredient needs a quantity greater than zero."); return; }
-    }
-    // Duplicate ingredients are rejected here too — fn_save_product would also reject this
-    // server-side, but catching it here gives an immediate, clear message before any RPC call.
-    const seenIngredientIds = new Set();
-    for (const r of recipe) {
-      if (seenIngredientIds.has(r.itemId)) { setError("The recipe lists the same ingredient more than once — remove the duplicate before saving."); return; }
-      seenIngredientIds.add(r.itemId);
-    }
+    if (!businessId) { setError("No authenticated business is available."); return; }
+    const selectedImage = pendingImageFile ? "" : removeExistingImage ? "" : (image.trim() || existingImageReference);
+    const draft = { id: productIdRef.current, name, sku, category, price, active, description, recipe, image: selectedImage };
+    const validation = validateProductDraft(draft, { products, inventory });
+    if (!validation.ok) { setError(validation.error); return; }
 
     setSubmitting(true);
+    let uploadedReference = "";
     try {
-      const payload = { id: product?.id || newDbId(), name, sku, category, price: round2(priceNum), active, description, recipe, image: product?.image || "" };
-      await setProducts(payload, "upsert");
-      await logAudit(auditLog, setAuditLog, currentUser, product ? "Product Updated" : "Product Created", `${payload.name} · ${fmtMoney(payload.price)} · cost ${fmtMoney(cost)}`);
-      showToast(product ? "Product updated" : "Product created");
+      let payload = validation.value;
+      if (pendingImageFile) {
+        uploadedReference = await supabaseProductImages.upload(pendingImageFile, businessId, productIdRef.current);
+        payload = { ...payload, image: uploadedReference };
+      }
+
+      let refreshNotice = "";
+      try {
+        await setProducts(payload, "upsert");
+      } catch (e) {
+        if (!e?.rpcSucceeded) throw e;
+        refreshNotice = e.message;
+      }
+
+      let cleanupWarning = "";
+      if (parseProductImageStorageReference(existingImageReference) && existingImageReference !== payload.image) {
+        try { await supabaseProductImages.remove(existingImageReference); }
+        catch { cleanupWarning = "The old private image could not be removed and needs administrator cleanup."; }
+      }
+      try {
+        await logAudit(auditLog, setAuditLog, currentUser, product ? "Product Updated" : "Product Created", `${payload.name} · ${fmtMoney(payload.price)} · cost ${fmtMoney(cost)}`);
+      } catch {
+        cleanupWarning = `${cleanupWarning} The product audit entry could not be refreshed.`.trim();
+      }
+      const notices = [refreshNotice, cleanupWarning].filter(Boolean).join(" ");
+      showToast(notices || (product ? "Product updated" : "Product created"), cleanupWarning ? "danger" : "good");
       onClose();
     } catch (e) {
-      // rpcSucceeded (set by useSupabaseProducts.persist) means every write already succeeded —
-      // only the final screen refresh failed. Never worded as a failure, and the form still
-      // closes exactly as on a normal success, since the save is real.
-      if (e?.rpcSucceeded) {
-        showToast(e.message, "good");
-        onClose();
-        return true;
-      } else {
-        // fn_save_product is a single atomic RPC — a real failure here means nothing was written
-        // at all (the server rolls back the whole call), not a partial save. Safe to say so
-        // plainly, and safe for the user to simply retry once the underlying issue is fixed.
-        setError(e?.message || "Could not save this product. Nothing was changed — you can try again.");
+      const uncommittedImage = uploadedReference || e?.objectReference || "";
+      if (e?.commitUncertain) setImageOutcomeUnknown(true);
+      let cleanupFailed = false;
+      // A network interruption can occur after fn_save_product committed but before its response
+      // arrived. Keep that object's path intact until a reload proves whether the product refers
+      // to it; deleting it here could leave a committed product with a broken image reference.
+      if (uncommittedImage && !e?.commitUncertain) {
+        try { await supabaseProductImages.remove(uncommittedImage); }
+        catch { cleanupFailed = true; }
       }
+      const baseMessage = e?.message || "Could not save this product. Nothing was changed — you can try again.";
+      const uncertaintyNotice = e?.commitUncertain && uncommittedImage
+        ? e?.uploadUncertain
+          ? "The upload result is unknown. Its path was preserved. Refresh and reconcile Storage before uploading or saving again."
+          : "The uploaded image was preserved because the product save may have committed. Refresh and verify the product before trying again."
+        : "";
+      if (e?.commitUncertain) uncertainProductPhotoWrites.set(`${businessId}/${productIdRef.current}`, uncertaintyNotice || baseMessage);
+      setError(cleanupFailed
+        ? `${baseMessage} The private upload cleanup could not be confirmed; an administrator should check this product's image folder.`
+        : [baseMessage, uncertaintyNotice].filter(Boolean).join(" "));
     } finally {
       setSubmitting(false);
     }
@@ -7548,7 +7852,7 @@ function ProductModal({ dark, onClose, product, products, setProducts, inventory
   // preserved. Named and worded accordingly throughout, instead of using delete/remove language
   // that would incorrectly suggest the record itself is destroyed.
   const deactivateProduct = async () => {
-    if (submitting) return;
+    if (submitting || imageOutcomeUnknown) return;
     if (!can("manageRecipesAndCosts")) { showToast("You don't have permission to deactivate products.", "danger"); return; }
     setSubmitting(true);
     try {
@@ -7558,6 +7862,14 @@ function ProductModal({ dark, onClose, product, products, setProducts, inventory
       onClose();
       return true;
     } catch (e) {
+      if (e?.commitUncertain) {
+        const message = e.message || "The product save result is unknown. Refresh and verify the product before saving or uploading again.";
+        uncertainProductPhotoWrites.set(`${businessId}/${productIdRef.current}`, message);
+        setImageOutcomeUnknown(true);
+        setError(message);
+        showToast(message, "danger");
+        return false;
+      }
       // rpcSucceeded (set by useSupabaseProducts.persist) means every write already succeeded —
       // only the final screen refresh failed. Never worded as a failure, and the modal still
       // closes exactly as on a normal success, since the deactivation is real.
@@ -7578,7 +7890,7 @@ function ProductModal({ dark, onClose, product, products, setProducts, inventory
 
   return (
     <Modal title={product ? translateUI("Edit Product") : translateUI("New Product")} onClose={onClose} dark={dark} wide>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field dark={dark} label={translateUI("Product Name")}><Input dark={dark} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field dark={dark} label={translateUI("SKU")}><Input dark={dark} value={sku} onChange={(e) => setSku(e.target.value)} /></Field>
         <Field dark={dark} label={translateUI("Category")}>
@@ -7589,6 +7901,23 @@ function ProductModal({ dark, onClose, product, products, setProducts, inventory
         <Field dark={dark} label={translateUI("Selling Price ($)")}><Input dark={dark} type="number" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
       </div>
       <Field dark={dark} label={translateUI("Description")}><TextArea dark={dark} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
+      <Field dark={dark} label={translateUI("Product Image URL (HTTPS)")}>
+        <Input dark={dark} type="url" inputMode="url" value={image} onChange={(e) => { setImage(e.target.value); setPendingImageFile(null); setRemoveExistingImage(false); }} placeholder="https://…" />
+      </Field>
+      <div className="flex flex-col sm:flex-row gap-2 mb-3">
+        <label className="font-semibold rounded-2xl px-4 py-3 flex items-center justify-center gap-2 cursor-pointer" style={{ border: `1px solid ${dark ? C.borderDark : C.borderLight}`, color: dark ? C.white : C.black }}>
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={submitting || imageOutcomeUnknown} onChange={selectImageFile} />
+          <Upload size={16} /> {translateUI(pendingImageFile ? "Choose a different photo" : "Upload product photo")}
+        </label>
+        {(pendingImageFile || (!removeExistingImage && (image || existingImageReference))) && <GhostButton dark={dark} disabled={submitting || imageOutcomeUnknown} onClick={removeProductImage}>{translateUI("Remove photo")}</GhostButton>}
+      </div>
+      <div className="text-xs mb-3" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("JPEG, PNG or WebP, up to 5 MB. Uploaded photos are stored privately for this business.")}</div>
+      {(pendingImagePreview || normalizeProductImageUrl(image) || (!removeExistingImage && product?.imageDisplayUrl)) && (
+        <div className="mb-4 flex items-center gap-3">
+          <ProductImage product={{ name: name || "Product", imageDisplayUrl: normalizeProductImageUrl(image) || product?.imageDisplayUrl }} localPreviewUrl={pendingImagePreview} dark={dark} size={88} />
+          <div className="text-xs" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("Image preview. A new upload is committed only when the product is saved.")}</div>
+        </div>
+      )}
 
       <div className="flex items-center gap-2 mb-4">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
@@ -7602,10 +7931,10 @@ function ProductModal({ dark, onClose, product, products, setProducts, inventory
           <div key={idx} className="flex gap-2 mb-2 items-end">
             <div className="flex-1">
               <Select dark={dark} value={r.itemId} onChange={(e) => updateIngredient(idx, { itemId: e.target.value })}>
-                {inventory.map((i) => <option key={i.id} value={i.id}>{i.name} ({translateUI(i.unit)})</option>)}
+                {inventory.filter((item) => item.id === r.itemId || (item.active !== false && !recipe.some((row, rowIndex) => rowIndex !== idx && row.itemId === item.id))).map((i) => <option key={i.id} value={i.id}>{i.name} ({translateUI(i.unit)}){i.active === false ? translateUI(" · inactive") : ""}</option>)}
               </Select>
             </div>
-            <div className="w-24"><Input dark={dark} type="number" step="0.01" value={r.qty} onChange={(e) => updateIngredient(idx, { qty: Number(e.target.value) })} /></div>
+            <div className="w-24"><Input dark={dark} type="number" min="0.0001" step="0.01" value={r.qty} onChange={(e) => updateIngredient(idx, { qty: e.target.value })} /></div>
             <div className="w-16 text-xs text-right font-semibold pb-2" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{it ? fmtMoney(it.costPerUnit * r.qty) : ""}</div>
             <button onClick={() => removeIngredient(idx)} className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: "#3A0F1E" }}>
               <Trash2 size={14} color="#FF6B85" />
@@ -7613,7 +7942,7 @@ function ProductModal({ dark, onClose, product, products, setProducts, inventory
           </div>
         );
       })}
-      <button onClick={addIngredient} className="text-xs font-bold mb-4" style={{ color: C.lime }}>{translateUI("+ Add ingredient")}</button>
+      <button type="button" disabled={!availableIngredient} onClick={addIngredient} className="text-xs font-bold mb-4 disabled:opacity-40" style={{ color: C.lime }}>{translateUI("+ Add ingredient")}</button>
 
       <div className="rounded-2xl p-3 mb-4" style={{ background: dark ? C.surfaceDark : C.bgLight }}>
         <Row dark={dark} label={translateUI("Total Cost")} value={fmtMoney(cost)} />
@@ -7625,8 +7954,8 @@ function ProductModal({ dark, onClose, product, products, setProducts, inventory
 
       {error && <div className="text-xs font-semibold mb-3 px-3 py-2 rounded-xl" style={{ background: "#3A0F1E", color: "#FF6B85" }}>{translateUI(error)}</div>}
       <div className="flex gap-2">
-        {product && <GhostButton dark={dark} onClick={() => setConfirmingDelete(true)} style={{ color: "#FF6B85", borderColor: "#FF6B85" }}><Trash2 size={15} />{" "}{translateUI("Deactivate")}</GhostButton>}
-        <PrimaryButton full disabled={submitting} onClick={save}><Check size={16} /> {submitting ? translateUI("Saving…") : translateUI("Save Product")}</PrimaryButton>
+        {product && <GhostButton dark={dark} disabled={submitting || imageOutcomeUnknown} onClick={() => setConfirmingDelete(true)} style={{ color: "#FF6B85", borderColor: "#FF6B85" }}><Trash2 size={15} />{" "}{translateUI("Deactivate")}</GhostButton>}
+        <PrimaryButton full disabled={submitting || imageOutcomeUnknown} onClick={save}><Check size={16} /> {submitting ? translateUI("Saving…") : translateUI("Save Product")}</PrimaryButton>
       </div>
       {confirmingDelete && (
         <ConfirmDialog dark={dark} title={interpolateUI("Deactivate {0}?",[product?.name])} message="This deactivates the product — it will no longer be available for new sales. Its name, price, and recipe are preserved (not deleted), and past sales records are unaffected."
@@ -8279,20 +8608,28 @@ function CustomerDetailModal({ dark, customerId, onClose, customers, setCustomer
 
   const doArchive = async () => {
     if (submitting) return;
+    if (!canManage) { setError("You don't have permission to manage customers."); return; }
     setSubmitting(true);
     try {
       const r = await archiveCustomer(customer.id, { customers, setCustomers, currentUser, auditLog, setAuditLog });
       if (r.success) { showToast("Customer archived"); onClose(); }
+      else setError(r.error);
+    } catch (e) {
+      setError(e?.message || "Unable to archive customer.");
     } finally {
       setSubmitting(false);
     }
   };
   const doRestore = async () => {
     if (submitting) return;
+    if (!canManage) { setError("You don't have permission to manage customers."); return; }
     setSubmitting(true);
     try {
       const r = await restoreCustomer(customer.id, { customers, setCustomers, currentUser, auditLog, setAuditLog });
       if (r.success) showToast("Customer restored");
+      else setError(r.error);
+    } catch (e) {
+      setError(e?.message || "Unable to restore customer.");
     } finally {
       setSubmitting(false);
     }

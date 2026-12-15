@@ -8,8 +8,9 @@ function safeProductImage(value) {
   if (typeof value !== "string" || value.length > 2048) return "";
   try { const url = new URL(value); return url.protocol === "https:" ? url.href : ""; } catch { return ""; }
 }
-export function SalesProductImage({ product, size = 48, catalog = false }) {
-  const source = safeProductImage(product?.imageDisplayUrl || product?.image || product?.imageUrl || "");
+export function SalesProductImage({ product, size = 48, catalog = false, localPreviewUrl = "" }) {
+  const localPreview = typeof localPreviewUrl === "string" && localPreviewUrl.startsWith("blob:") ? localPreviewUrl : "";
+  const source = localPreview || safeProductImage(product?.imageDisplayUrl || product?.image || product?.imageUrl || "");
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [source]);
   return <div className="shrink-0 overflow-hidden flex items-center justify-center" style={{

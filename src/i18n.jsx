@@ -1,6 +1,20 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 export const LANGUAGE_STORAGE_KEY = "nexalvo.ui.language.v1";
 export const PORTUGUESE = {
+  "The product save result is unknown. Refresh and verify the product before saving or uploading again.": "O resultado do salvamento é desconhecido. Atualize e confira o produto antes de salvar ou enviar outra foto.",
+  "Product save was rejected (HTTP {0}).": "O salvamento do produto foi recusado (HTTP {0}).",
+  "The upload result is unknown. Its path was preserved. Refresh and reconcile Storage before uploading or saving again.": "O resultado do upload é desconhecido. O caminho foi preservado. Atualize e confira o Storage antes de enviar ou salvar novamente.",
+  "Product Image URL (HTTPS)": "URL da imagem do produto (HTTPS)",
+  "Upload product photo": "Enviar foto do produto",
+  "Choose a different photo": "Escolher outra foto",
+  "Remove photo": "Remover foto",
+  "JPEG, PNG or WebP, up to 5 MB. Uploaded photos are stored privately for this business.": "JPEG, PNG ou WebP, até 5 MB. As fotos enviadas ficam armazenadas de forma privada para esta empresa.",
+  "Image preview. A new upload is committed only when the product is saved.": "Prévia da imagem. Um novo envio só é confirmado quando o produto é salvo.",
+  "Choose an image file.": "Escolha um arquivo de imagem.",
+  "Use a JPEG, PNG, or WebP image.": "Use uma imagem JPEG, PNG ou WebP.",
+  "The selected image is empty or invalid.": "A imagem selecionada está vazia ou é inválida.",
+  "Product images must be 5 MB or smaller.": "As imagens de produtos devem ter no máximo 5 MB.",
+
   "This payment was refunded.": "Este pagamento foi estornado.",
   "Refund receipt": "Comprovante de estorno",
   "Refund reference: {0}": "Referência do estorno: {0}",
