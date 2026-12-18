@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 export const LANGUAGE_STORAGE_KEY = "nexalvo.ui.language.v1";
 export const PORTUGUESE = {
+  "The protected collection could not be confirmed. Refresh before continuing.": "Não foi possível confirmar a leitura protegida. Atualize antes de continuar.",
   "Check loyalty reversal": "Conferir reversão de pontos",
   "Another active product already uses this name.": "Outro produto ativo já usa este nome.",
   "Another active product already uses this SKU.": "Outro produto ativo já usa este SKU.",

@@ -1,0 +1,23 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_RESUME_20261218_40",
+  "stage": "protected_read_candidate",
+  "new_read_checks": 10,
+  "build_passed": true,
+  "accepted_backend_read_contracts_reused": 6,
+  "production_schema_application": "BLOCKED_BY_AUTOMATIC_APPROVAL_REVIEW",
+  "production_function_count_after_rejection": 0,
+  "production_schema_unchanged": true,
+  "table_select_grants_changed": false,
+  "rls_changed": false,
+  "production_release": "1aa745b84ede36a03f6ad60e8411dafceeb2a9f4",
+  "test_sale_id": "e7b68b2e-b8d1-4627-ba96-75d2e497623a",
+  "test_sale_created_once": true,
+  "test_loyalty_credit": 11,
+  "test_cancellation": "pending protected read preview",
+  "historical_production_recovery": {
+    "order_no": 1008,
+    "points_reversed": 11,
+    "cash_and_inventory_unchanged": true
+  },
+  "historical_accepted_suites_reexecuted": 0
+}

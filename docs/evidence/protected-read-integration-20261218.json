@@ -1,0 +1,49 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_RESUME_20261218_40",
+  "result": "PASS",
+  "new_protected_read_checks": [
+    {
+      "name": "Protected employees reads preserve filters, masked fields and GET transport",
+      "status": "PASS"
+    },
+    {
+      "name": "Protected inventory_stock reads preserve filters, masked fields and GET transport",
+      "status": "PASS"
+    },
+    {
+      "name": "Protected inventory_transactions reads preserve filters, masked fields and GET transport",
+      "status": "PASS"
+    },
+    {
+      "name": "Protected sale_items reads preserve filters, masked fields and GET transport",
+      "status": "PASS"
+    },
+    {
+      "name": "Protected purchase_order_items reads preserve filters, masked fields and GET transport",
+      "status": "PASS"
+    },
+    {
+      "name": "Protected waste_transactions reads preserve filters, masked fields and GET transport",
+      "status": "PASS"
+    },
+    {
+      "name": "Permission denial remains visible and never falls back to direct tables",
+      "status": "PASS"
+    },
+    {
+      "name": "Malformed protected read cannot be accepted as an empty collection",
+      "status": "PASS"
+    },
+    {
+      "name": "A legitimate empty protected collection is accepted",
+      "status": "PASS"
+    },
+    {
+      "name": "Ordinary collection routes retain their previous endpoint",
+      "status": "PASS"
+    }
+  ],
+  "existing_checkout_components_unchanged": true,
+  "network_requests": 0,
+  "historical_accepted_suites_reexecuted": 0
+}
