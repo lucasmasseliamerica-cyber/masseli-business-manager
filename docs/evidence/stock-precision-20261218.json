@@ -1,20 +1,58 @@
 {
   "case": "QA_FINANCE_STOCK_20261218_41",
-  "stage": "CANDIDATE_NOT_APPLIED",
-  "migration": "20261218233944_inventory_quantity_precision.sql",
-  "base_sha": "769e766e2fe9c646fce398572401d882f38ac4d4",
-  "production_baseline_md5": "b5ac605f98d630ec318651bfb70eda63",
-  "accepted_test_target_md5": "27bb16e1ab20acc78ef5bb2f25eb9c04",
-  "body_sha256": "ced70a81653844beb6d6306f26d7741c229b4336a12a068cad33782da6cfd6fa",
-  "accepted_suites_reexecuted": 0,
-  "new_business_transactions": 0,
-  "new_grants": 0,
-  "production_preflight": {
+  "stage": "PRODUCTION_APPLIED_AND_VERIFIED",
+  "migration_version": "20261218234154",
+  "function_contract": {
+    "oid": 18179,
+    "proowner": 16388,
+    "proacl": "{postgres=X/postgres,service_role=X/postgres}",
+    "proconfig": [
+      "search_path=public"
+    ],
+    "definition_md5": "27bb16e1ab20acc78ef5bb2f25eb9c04",
+    "definition_sha256": "ced70a81653844beb6d6306f26d7741c229b4336a12a068cad33782da6cfd6fa",
     "anon_execute": false,
     "authenticated_execute": false,
-    "noncanonical_stock": 0,
-    "noncanonical_ledger": 0
+    "migration_version": "20261218234154"
   },
-  "audited_controls": 12,
-  "audit_findings": 0
+  "preserved_rows": [
+    {
+      "relation": "inventory_stock",
+      "rows": 9,
+      "rows_md5": "c18bb244e4b02976f316e45cf9386082"
+    },
+    {
+      "relation": "inventory_transactions",
+      "rows": 61,
+      "rows_md5": "a2a680e83c2502e46275da35a9ce1588"
+    },
+    {
+      "relation": "waste_transactions",
+      "rows": 5,
+      "rows_md5": "36b879dd2a4ea110467a21e489761d02"
+    }
+  ],
+  "all_data_hashes_identical_to_before": true,
+  "accepted_function_body_reused": true,
+  "test_suites_reexecuted": 0,
+  "new_business_transactions": 0,
+  "financial_operations": 0,
+  "official_sales_ui": {
+    "authenticated": true,
+    "origin": "https://masseli-business-manager.vercel.app",
+    "loaded": true,
+    "load_failure_banner": false
+  },
+  "prior_pr8_release_verified": {
+    "sha": "769e766e2fe9c646fce398572401d882f38ac4d4",
+    "deployment": "dpl_GPJCZmxCeoXVR4nYEMVsy1fVms76"
+  },
+  "security_advisors": "Same three existing advisory categories; internal movement function remains non-executable by anon/authenticated",
+  "next_remaining_finance_stock": [
+    "Expense/purchase creation idempotency acceptance under timeout",
+    "Stock create/edit and C2 waste UI, without reopening old consumed attempts",
+    "Authenticated multi-operator concurrency",
+    "Withdrawal/drop/expense UI coverage"
+  ],
+  "stripe_commercial": "Main Location / USD500 unchanged"
 }

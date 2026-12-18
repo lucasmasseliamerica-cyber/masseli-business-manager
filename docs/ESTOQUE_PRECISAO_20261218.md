@@ -8,4 +8,4 @@ Foram reaproveitados os testes históricos aceitos desse corpo e conferidos os f
 
 Auditoria dos registros atuais: 12 controles somente leitura, zero achados; 52 lançamentos financeiros, 9 caixas fechados, 61 movimentos, 3 transferências de saída e 5 perdas. Não equivale a homologar novos cenários de concorrência, despesas ou C2.
 
-Estado: migração preparada, aplicação e publicação pendentes. Interface, Stripe comercial Main Location/US$500 e os testes já aceitos preservados. Não é necessário novo build para esta alteração exclusivamente SQL/documental.
+Estado: migração 20261218234154 aplicada e conferida na produção. OID, proprietário, ACL e bytes completos dos 9 saldos, 61 movimentos e 5 perdas permaneceram idênticos. A leitura da tela Vendas no endereço oficial confirmou sessão autenticada, carregamento e ausência de banner de erro. PR #9 registra esta implantação SQL. Interface, Stripe comercial Main Location/US$500 e os testes já aceitos preservados. Não é necessário novo build para esta alteração exclusivamente SQL/documental.
