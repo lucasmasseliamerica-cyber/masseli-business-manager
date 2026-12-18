@@ -1,0 +1,37 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_RESUME_20261218_40",
+  "result": "PASS",
+  "new_loyalty_checks": [
+    {
+      "name": "Eligible amount floors points after discount and repeated credit does not duplicate",
+      "status": "PASS"
+    },
+    {
+      "name": "Premature reversal reproduced on the old definition and blocked by the new guard",
+      "status": "PASS"
+    },
+    {
+      "name": "Completed cancellation reverses exactly once and restores the original balance",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancelled sale cannot earn again",
+      "status": "PASS"
+    },
+    {
+      "name": "Tenant isolation and permission checks remain enforced",
+      "status": "PASS"
+    },
+    {
+      "name": "Cancellation returns redeemed points and reverses new points without duplication",
+      "status": "PASS"
+    },
+    {
+      "name": "Concurrent credit calls produce only one earned entry",
+      "status": "PASS"
+    }
+  ],
+  "production_connections": 0,
+  "real_payments": 0,
+  "historical_accepted_suites_reexecuted": 0
+}
