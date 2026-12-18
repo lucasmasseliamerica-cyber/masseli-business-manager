@@ -1,13 +1,15 @@
-# Leituras protegidas — integração preparada em 2026-12-18
+# Leituras protegidas — validação concluída no TEST em 2026-12-18
 
-A prévia TEST recebeu erros 403 ao consultar employees, inventory_stock, purchase_order_items e sale_items com select=*. O banco TEST protege colunas de salário/custo e já oferece seis funções estáveis de leitura. A tela atual ainda consultava as tabelas diretamente.
+A tela corrigida usa seis funções estáveis de leitura já existentes no TEST para consultar equipe, estoque, movimentações, itens de compras, itens de vendas e perdas, preservando filtros e mascaramento por perfil. Erros de permissão não fazem fallback para as tabelas; respostas inválidas ficam visíveis. Não houve GRANT SELECT de tabela ou alteração de RLS.
 
-A integração encaminha somente a leitura dessas seis coleções para as funções existentes, preservando filtros e transporte GET. Erros 403 permanecem visíveis; não há fallback para leitura direta. Uma resposta inválida não é tratada como coleção vazia. Os componentes de venda, estorno e fidelidade permanecem idênticos à versão 1aa745b.
+Validação: dez verificações novas de integração e build aprovados. Os contratos SQL e as colunas das seis tabelas foram comparados entre TEST e produção. Os corpos de funções já aceitos no TEST foram reutilizados, sem repetir as suítes históricas de permissões. Checkout, estorno e os componentes de fidelidade não foram alterados.
 
-Dez verificações novas de integração e build aprovados. Os contratos SQL e schemas foram comparados entre TEST e produção; as funções SQL reutilizam os corpos já existentes e aceitos no TEST. Nenhuma suíte histórica de permissões foi reexecutada. Não houve GRANT SELECT de tabela nem alteração de RLS.
+A jornada TEST do pedido #1256 passou: uma venda fictícia de US$11,25 em Cash, um crédito de 11 pontos, saldo 11 exibido em Customers, um cancelamento e uma reversão de 11 pontos. Saldo final do cliente e do caixa: zero. Caixa existente preservado aberto, zero movimentações de estoque, nenhuma cobrança Stripe. A tela corrigida carregou sem o banner de falha de leitura.
 
-A migração de produção está preparada, mas NÃO foi aplicada. A revisão automática rejeitou a criação persistente das funções SECURITY DEFINER e a alteração dos grants EXECUTE por exigir autorização específica para essa fronteira de segurança. O PR deve permanecer em draft até autorização e aplicação verificada do backend.
+A jornada de foto/produto também passou e terminou com o produto fictício inativo e sem objetos privados residuais. O pedido histórico de produção #1008 teve 11 pontos revertidos pela sessão autenticada, preservando integralmente os registros de venda, caixa e estoque.
 
-O pedido fictício TEST #1256, id e7b68b2e-b8d1-4627-ba96-75d2e497623a, foi criado uma única vez por US$11,25 em Cash, creditando 11 pontos ao QA CUSTOMER SALES. O cancelamento deste mesmo pedido está pendente de carregar a listagem pela leitura protegida. Nenhuma cobrança Stripe foi feita. A produção continua no release 1aa745b, com Main Location e limite comercial de US$500 preservados.
+## Limite de publicação
 
-A jornada de foto/produto terminou com cadastro fictício inativo, nenhum objeto privado residual e nenhum item de venda. O pedido histórico de produção #1008 teve 11 pontos revertidos pela sessão autenticada; os registros de venda, caixa e estoque permaneceram idênticos.
+A migração de produção NÃO foi aplicada. A revisão automática rejeitou criar seis funções SECURITY DEFINER e seus grants EXECUTE sem autorização específica para essa mudança de fronteira de segurança. O PR continua em draft. São funções de leitura com search_path vazio, filtros por empresa/perfil e execução apenas por authenticated/service_role; PUBLIC/anon não recebem execução. Não há alteração de grants de tabela ou políticas RLS.
+
+Produção permanece no release 1aa745b, com a configuração comercial da Main Location preservada. Após autorização explícita: aplicar a migração, conferir corpos/grants, alinhar a versão local, promover o PR e publicar a aplicação. A validação TEST já concluída deve ser reaproveitada.

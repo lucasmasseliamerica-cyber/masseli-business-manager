@@ -1,23 +1,50 @@
 {
   "case": "QA_PRODUCTS_CLIENTS_RESUME_20261218_40",
-  "stage": "protected_read_candidate",
-  "new_read_checks": 10,
+  "result": "PASS_TEST_PRODUCTION_READ_RELEASE_AWAITING_APPROVAL",
+  "new_protected_read_checks": 10,
   "build_passed": true,
-  "accepted_backend_read_contracts_reused": 6,
-  "production_schema_application": "BLOCKED_BY_AUTOMATIC_APPROVAL_REVIEW",
-  "production_function_count_after_rejection": 0,
-  "production_schema_unchanged": true,
-  "table_select_grants_changed": false,
-  "rls_changed": false,
-  "production_release": "1aa745b84ede36a03f6ad60e8411dafceeb2a9f4",
-  "test_sale_id": "e7b68b2e-b8d1-4627-ba96-75d2e497623a",
-  "test_sale_created_once": true,
-  "test_loyalty_credit": 11,
-  "test_cancellation": "pending protected read preview",
-  "historical_production_recovery": {
+  "existing_checkout_unchanged": true,
+  "historical_accepted_suites_reexecuted": 0,
+  "test_fidelity": {
+    "sale_id": "e7b68b2e-b8d1-4627-ba96-75d2e497623a",
+    "order_no": 1256,
+    "created_count": 1,
+    "payment": "Cash",
+    "amount": 11.25,
+    "status": "cancelled",
+    "earned_points": 11,
+    "reversed_points": 11,
+    "final_points": 0,
+    "final_register_cash": 0,
+    "cash_original_rows": 1,
+    "cash_reversal_rows": 1,
+    "register_status": "open",
+    "stock_transactions": 0,
+    "earned_points_displayed": true,
+    "final_points_displayed": true,
+    "load_failure_banner_absent": true
+  },
+  "product_photo": {
+    "fixture_id": "a76d6ccb-4f45-41ac-9d19-40b1fe22700f",
+    "upload_reload_edit_pdv_display_passed": true,
+    "fixture_active": false,
+    "remaining_private_objects": 0,
+    "fixture_sale_lines": 0
+  },
+  "production_historical_recovery": {
     "order_no": 1008,
     "points_reversed": 11,
-    "cash_and_inventory_unchanged": true
+    "cash_unchanged": true,
+    "stock_transactions_unchanged": true,
+    "sale_cancellation_metadata_unchanged": true
   },
-  "historical_accepted_suites_reexecuted": 0
+  "production_read_migration": {
+    "applied": false,
+    "reason": "AUTOMATIC_REVIEW_REQUIRES_SPECIFIC_PRODUCTION_SECURITY_APPROVAL",
+    "functions": 6,
+    "table_select_grants_changed": false,
+    "rls_changed": false
+  },
+  "production_release": "1aa745b84ede36a03f6ad60e8411dafceeb2a9f4",
+  "draft_pr": 8
 }
