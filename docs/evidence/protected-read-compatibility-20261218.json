@@ -1,0 +1,39 @@
+{
+  "result": "PASS",
+  "new_compatibility_checks": [
+    {
+      "name": "Legacy TEST dependency reproduced with production schema, without creating a function",
+      "status": "PASS"
+    },
+    {
+      "name": "Portable guard compiles without platform_status and OWNER reads only its tenant",
+      "status": "PASS"
+    },
+    {
+      "name": "Employee reads self with salary masked",
+      "status": "PASS"
+    },
+    {
+      "name": "Manager reads self and direct reports only",
+      "status": "PASS"
+    },
+    {
+      "name": "Explicit profile permissions preserve employee scope and salary visibility",
+      "status": "PASS"
+    },
+    {
+      "name": "Inactive user cannot read employees",
+      "status": "PASS"
+    },
+    {
+      "name": "Anonymous execution denied; authenticated and internal service execute only",
+      "status": "PASS"
+    },
+    {
+      "name": "TEST helper preserves suspended-business denial and matches the original reader",
+      "status": "PASS"
+    }
+  ],
+  "production_connections": 0,
+  "historical_accepted_suites_reexecuted": 0
+}

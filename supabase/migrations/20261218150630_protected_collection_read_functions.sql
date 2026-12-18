@@ -14,8 +14,8 @@ AS $function$
            public.user_can('manageUsers') AS can_manage_users,
            public.user_can('viewFinancials') AS can_view_financials
     FROM public.users AS u
-    JOIN public.businesses AS b ON b.id = u.business_id
-    WHERE u.id = auth.uid() AND u.active = true AND b.platform_status = 'ACTIVE'
+    WHERE u.id = auth.uid() AND u.active = true
+      AND u.business_id = public.current_business_id()
   )
   SELECT e.id, e.business_id, e.name, e.job_title,
          CASE WHEN a.can_view_financials THEN e.hourly_rate ELSE NULL END AS hourly_rate,
