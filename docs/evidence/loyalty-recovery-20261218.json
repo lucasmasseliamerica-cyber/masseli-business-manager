@@ -1,0 +1,26 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_RESUME_20261218_40",
+  "result": "PASS",
+  "new_recovery_checks": [
+    {
+      "name": "Cancelled-sale recovery calls only loyalty and resolves the old alert",
+      "status": "PASS"
+    },
+    {
+      "name": "Recovery respects the existing reverseSales permission",
+      "status": "PASS"
+    },
+    {
+      "name": "Unconfirmed points remain an open operational alert",
+      "status": "PASS"
+    },
+    {
+      "name": "Committed points with a stale screen resolve the alert",
+      "status": "PASS"
+    }
+  ],
+  "sales_checkout_unchanged": true,
+  "stripe_checkout_unchanged": true,
+  "real_network_requests": 0,
+  "historical_accepted_suites_reexecuted": 0
+}

@@ -5727,6 +5727,11 @@ function SaleDetailModal({ dark, sale, onClose, products, inventory, setInventor
           {refundAccess && <GhostButton dark={dark} disabled={refund.busy} onClick={() => refundController.current?.inspect()}>{translateUI("Check refund")}</GhostButton>}
         </div>
       )}
+      {cancelled && !terminalSale && sale.customerId && can("reverseSales") && (
+        <GhostButton dark={dark} full disabled={busy} onClick={doCancel}>
+          <Undo2 size={15} />{translateUI("Check loyalty reversal")}
+        </GhostButton>
+      )}
       {!cancelled && can("reverseSales") && (
         <GhostButton dark={dark} full disabled={terminalSale && !refundCanStart} onClick={() => setConfirming(true)} style={{ color: "#FF6B85", borderColor: "#FF6B85", width: "100%" }}>
           <Undo2 size={15} />{translateUI(terminalSale ? "Refund full amount" : "Cancel Sale")}</GhostButton>

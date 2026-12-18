@@ -1,0 +1,28 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_RESUME_20261218_40",
+  "product_photo_operational": {
+    "product_id": "a76d6ccb-4f45-41ac-9d19-40b1fe22700f",
+    "create_and_private_upload": "PASS (case39)",
+    "reload_and_edit": "PASS",
+    "display_in_current_sales_pdv": "PASS",
+    "retirement_and_private_object_cleanup": "PASS",
+    "fixture_active": false,
+    "remaining_private_objects": 0,
+    "fixture_sale_lines": 0
+  },
+  "loyalty_database_checks": 7,
+  "new_cancelled_sale_recovery_checks": 4,
+  "build_passed": true,
+  "guard_applied": {
+    "version": "20261218140209",
+    "name": "loyalty_reversal_requires_cancelled_sale",
+    "definition_md5": "5030ebb7afd395f19cd7ea95b91cd6c7",
+    "existing_grants_preserved": true,
+    "new_security_findings": 0
+  },
+  "historical_accepted_suites_reexecuted": 0,
+  "stripe_real_charges": 0,
+  "stripe_real_refunds": 0,
+  "stripe_commercial_configuration": "Main Location, USD500 limit preserved",
+  "operational_loyalty_recovery": "Pending publication and UI verification for cancelled order1008; recorded separately"
+}
