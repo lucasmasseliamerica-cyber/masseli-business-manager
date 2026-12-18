@@ -1,0 +1,38 @@
+{
+  "cash": [
+    {
+      "id": "6fcc663a-26e1-4424-84ff-57774735ae38",
+      "type": "income",
+      "amount": 11.25
+    },
+    {
+      "id": "68918ab1-b992-40bb-bf60-8b38e496ae1a",
+      "type": "expense",
+      "amount": 11.25
+    }
+  ],
+  "sale": {
+    "id": "e7b68b2e-b8d1-4627-ba96-75d2e497623a",
+    "total": 11.25,
+    "status": "cancelled",
+    "order_no": 1256,
+    "customer_id": "0c5d999c-a27f-4648-9450-51292fc83961"
+  },
+  "loyalty": [
+    {
+      "id": "1fddcf8a-f46b-4c66-a537-fa29f53dee92",
+      "type": "earn",
+      "points": 11
+    },
+    {
+      "id": "aec92f50-8efb-469d-94a4-db53f8222cbe",
+      "type": "reversal",
+      "points": 11
+    }
+  ],
+  "case_sale_count": 1,
+  "register_status": "open",
+  "customer_balance": 0,
+  "register_cash_total": 0,
+  "inventory_transactions": 0
+}

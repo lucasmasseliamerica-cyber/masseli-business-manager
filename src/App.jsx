@@ -2238,9 +2238,12 @@ const supabaseRest = {
     }
   },
   async select(table, query = "") {
-    const res = await supabaseFetch(`/rest/v1/${table}${query ? `?${query}` : ""}`, { method: "GET" });
+    const readRpc = ({ employees: "fn_read_employees_secure", inventory_stock: "fn_read_inventory_stock_secure", inventory_transactions: "fn_read_inventory_transactions_secure", sale_items: "fn_read_sale_items_secure", purchase_order_items: "fn_read_purchase_order_items_secure", waste_transactions: "fn_read_waste_transactions_secure" })[table];
+    const target = readRpc ? "rpc/" + readRpc : table;
+    const res = await supabaseFetch(`/rest/v1/${target}${query ? `?${query}` : ""}`, { method: "GET" });
     const body = await res.json().catch(() => null);
     if (!res.ok) throw new Error(`select ${table} failed (${res.status}): ${JSON.stringify(body)}`);
+    if (readRpc && !Array.isArray(body)) throw new Error("The protected collection could not be confirmed. Refresh before continuing.");
     return body;
   },
   async upsert(table, rows, onConflict = "id") {

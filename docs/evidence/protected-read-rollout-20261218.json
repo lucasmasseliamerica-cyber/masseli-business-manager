@@ -1,0 +1,52 @@
+{
+  "case": "QA_PRODUCTS_CLIENTS_RESUME_20261218_40",
+  "result": "PASS_TEST_AND_PRODUCTION_BACKEND_VERIFIED",
+  "new_protected_read_checks": 10,
+  "build_passed": true,
+  "existing_checkout_unchanged": true,
+  "historical_accepted_suites_reexecuted": 0,
+  "test_fidelity": {
+    "sale_id": "e7b68b2e-b8d1-4627-ba96-75d2e497623a",
+    "order_no": 1256,
+    "created_count": 1,
+    "payment": "Cash",
+    "amount": 11.25,
+    "status": "cancelled",
+    "earned_points": 11,
+    "reversed_points": 11,
+    "final_points": 0,
+    "final_register_cash": 0,
+    "cash_original_rows": 1,
+    "cash_reversal_rows": 1,
+    "register_status": "open",
+    "stock_transactions": 0,
+    "earned_points_displayed": true,
+    "final_points_displayed": true,
+    "load_failure_banner_absent": true
+  },
+  "product_photo": {
+    "fixture_id": "a76d6ccb-4f45-41ac-9d19-40b1fe22700f",
+    "upload_reload_edit_pdv_display_passed": true,
+    "fixture_active": false,
+    "remaining_private_objects": 0,
+    "fixture_sale_lines": 0
+  },
+  "production_historical_recovery": {
+    "order_no": 1008,
+    "points_reversed": 11,
+    "cash_unchanged": true,
+    "stock_transactions_unchanged": true,
+    "sale_cancellation_metadata_unchanged": true
+  },
+  "production_read_migration": {
+    "applied": true,
+    "version": "20261218150630",
+    "functions": 6,
+    "table_select_grants_changed": false,
+    "rls_changed": false,
+    "grants_verified": true,
+    "compatibility_checks": 8
+  },
+  "production_release": "PR8_READY_TO_MERGE",
+  "pr": 8
+}
