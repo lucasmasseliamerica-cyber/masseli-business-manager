@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "new_browser_checks": [
+    "actual new-item modal blocks negative quantities and sends precise 3/4-decimal values once",
+    "actual edit hook patches metadata with tenant/version and preserves stock/unit/cost",
+    "second real browser context cannot overwrite a newer catalog version",
+    "lost: uncertain actual edit is blocked; reload re-reads saved metadata without sending another write",
+    "wrong: uncertain actual edit is blocked; reload re-reads saved metadata without sending another write",
+    "confirmed update followed by a failed refresh reports saved data without inviting another update",
+    "actual inventory list archives and restores items while retaining their historical balances"
+  ],
+  "existing_functions_preserved": 192,
+  "external_requests": 0,
+  "production_writes": 0,
+  "real_business_writes": 0,
+  "historical_tests_repeated": 0
+}
