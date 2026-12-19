@@ -1,4 +1,4 @@
-import { roundStockQty, parseStockQuantity, isStockRpc, sendStockRpc } from "./stockOperations.js";
+import { roundStockQty, parseStockQuantity, isStockRpc, sendStockRpc, validTransferAuditReceipt } from "./stockOperations.js";
 import { validateInventoryDraft, inventoryCatalogPatch, sendInventoryCatalogWrite } from "./inventoryCatalog.js";
 import { creationScope, loadPendingCreation, performCreation, creationArgs, isCreationRpc, sendCreationRpc } from "./creationRequests.js";
 const EXPENSE_IDEMPOTENCY_ENABLED = import.meta.env.VITE_EXPENSE_IDEMPOTENCY_ENABLED === "true";
@@ -601,7 +601,8 @@ function applyPurchaseReceipt(inventory, receiveItems, meta = {}) {
 // closure) so it always writes against the caller's own live `auditLog` prop, not a stale one.
 async function logAudit(auditLog, setAuditLog, user, action, details) {
   const entry = { id: uid("audit"), date: nowISO(), userId: user?.id || "", userName: user?.name || "Unknown", role: user?.role || "", action, details: details || "" };
-  try { await setAuditLog([entry, ...(auditLog || [])]); } catch (e) { console.error("audit log error", e); }
+  try { await setAuditLog([entry, ...(auditLog || [])]); return true; }
+  catch { console.error("Audit entry could not be confirmed."); return false; }
 }
 
 // Idempotent append for ledger arrays with deterministic IDs. If an entry with this exact `id`
@@ -3599,7 +3600,10 @@ function useSupabaseAudit(businessId, reportLoadError, clearLoadError) {
     const currentIds = new Set((data || []).map((x) => x.id));
     const added = (next || []).filter((x) => !currentIds.has(x.id));
     for (const row of added) {
-      await supabaseRest.rpc("fn_write_audit", { p_action: row.action, p_details: row.details || "" });
+      const receipt = await supabaseRest.rpc("fn_write_audit", { p_action: row.action, p_details: row.details || "" });
+      if (row.action === "Stock Transferred" && !validTransferAuditReceipt(receipt, {
+        businessId, userId: row.userId, details: row.details || "",
+      })) throw new Error("The transfer audit entry could not be confirmed. Check history before another transfer.");
     }
     return reload();
   }, [businessId, data, reload]);
@@ -6514,7 +6518,7 @@ function InventoryView({ dark, inventory, setInventory, settings, suppliers, sho
           invTx={invTx} setInvTx={setInvTx} currentUser={currentUser} can={can} auditLog={auditLog} setAuditLog={setAuditLog} inventoryOps={inventoryOps} />
       )}
 
-      {modal === "transfer" && selected && <InventoryTransferModal dark={dark} item={inventory.find((i) => i.id === selected.id) || selected} locations={locations} inventoryOps={inventoryOps} can={can} showToast={showToast} onClose={() => setModal(null)} />}
+      {modal === "transfer" && selected && <InventoryTransferModal dark={dark} item={inventory.find((i) => i.id === selected.id) || selected} locations={locations} inventoryOps={inventoryOps} can={can} currentUser={currentUser} auditLog={auditLog} setAuditLog={setAuditLog} showToast={showToast} onClose={() => setModal(null)} />}
 
       {modal === "history" && selected && (
         <InventoryHistoryModal dark={dark} item={selected} invTx={invTx} suppliers={suppliers} purchaseOrders={purchaseOrders} onClose={() => setModal(null)} can={can} />
@@ -6615,7 +6619,7 @@ function NewInventoryItemModal({ dark, onClose, inventory, setInventory, setting
 }
 
 
-function InventoryTransferModal({ dark, item, locations, inventoryOps, can, showToast, onClose }) {
+function InventoryTransferModal({ dark, item, locations, inventoryOps, can, currentUser, auditLog, setAuditLog, showToast, onClose }) {
   const { translateUI , interpolateUI} = useLanguage();
   const activeLocations = (locations || []).filter((l) => l.active !== false);
   const [fromId, setFromId] = useState(item.locationId || activeLocations[0]?.id || "");
@@ -6624,22 +6628,33 @@ function InventoryTransferModal({ dark, item, locations, inventoryOps, can, show
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   const available = (item.stocks || []).find((s) => s.locationId === fromId)?.qty || 0;
   const submit = async () => {
-    if (submitting) return;
+    if (submitting || uncertain) return;
     setError("");
     if (!can("adjustInventory")) { setError("You don't have permission to transfer stock."); return; }
-    if (!fromId || !toId || fromId === toId) { setError("Select different source and destination locations."); return; }
-    const amount = Number(qty);
-    if (!Number.isFinite(amount) || amount <= 0) { setError("Enter a quantity greater than zero."); return; }
+    if (!activeLocations.some((location) => location.id === fromId) || !activeLocations.some((location) => location.id === toId) || fromId === toId) { setError("Select different active source and destination locations."); return; }
+    let amount;
+    try { amount = parseStockQuantity(qty); }
+    catch (e) { setError(e.message); return; }
+    if (item.active === false) { setError("Select an active inventory item."); return; }
     if (amount > available) { setError("Transfer quantity exceeds stock at the source location."); return; }
     setSubmitting(true);
+    let transferred = false;
     try {
-      await inventoryOps.transfer(item, fromId, toId, amount, notes);
-      showToast("Stock transferred"); onClose();
+      let refreshWarning = "";
+      try { await inventoryOps.transfer(item, fromId, toId, roundStockQty(amount), notes); }
+      catch (e) { if (e?.rpcSucceeded) { refreshWarning = e.message; } else { throw e; } }
+      transferred = true;
+      const fromName = activeLocations.find((l) => l.id === fromId).name;
+      const toName = activeLocations.find((l) => l.id === toId).name;
+      const auditConfirmed = await logAudit(auditLog, setAuditLog, currentUser, "Stock Transferred", `${item.name} ${amount} ${item.unit} · ${fromName} → ${toName}${notes ? " · " + notes : ""}`);
+      if (!auditConfirmed) { showToast("Stock transferred, but its audit entry could not be confirmed. Check history before another transfer.", "good"); onClose(); return; }
+      showToast(refreshWarning || "Stock transferred"); onClose();
     } catch (e) {
-      if (e?.rpcSucceeded) { showToast(e.message, "good"); onClose(); }
-      else setError(e.message || "Unable to transfer stock.");
+      if (transferred) { showToast("Stock transferred, but its audit entry could not be confirmed. Check history before another transfer.", "good"); onClose(); }
+      else { setUncertain(!!e?.commitUncertain); setError(e.message || "Unable to transfer stock."); }
     } finally { setSubmitting(false); }
   };
   return <Modal title={translateUI("Transfer Stock")} dark={dark} onClose={onClose}>
@@ -6649,7 +6664,7 @@ function InventoryTransferModal({ dark, item, locations, inventoryOps, can, show
     <Field dark={dark} label={interpolateUI("Quantity ({0}) - available {1}",[translateUI(item.unit),available])}><Input dark={dark} type="number" min="0" step="0.001" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
     <Field dark={dark} label={translateUI("Notes")}><TextArea dark={dark} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
     {error && <div role="alert" className="text-sm mb-3" style={{ color: "#FF6B85" }}>{translateUI(error)}</div>}
-    <PrimaryButton full disabled={submitting} onClick={submit}>{submitting ? translateUI("Transferring?") : translateUI("Transfer Stock")}</PrimaryButton>
+    <PrimaryButton full disabled={submitting || uncertain} onClick={submit}>{submitting ? translateUI("Transferring…") : uncertain ? translateUI("Refresh required") : translateUI("Transfer Stock")}</PrimaryButton>
   </Modal>;
 }
 

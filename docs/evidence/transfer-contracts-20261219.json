@@ -1,0 +1,32 @@
+{
+  "test": [
+    {
+      "name": "fn_transfer_inventory",
+      "args": "p_business_id uuid, p_inventory_item_id uuid, p_from_location_id uuid, p_to_location_id uuid, p_qty numeric, p_notes text",
+      "md5": "220be0af82a92406b8f141ab3cb279d7",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}"
+    },
+    {
+      "name": "fn_write_audit",
+      "args": "p_action text, p_details text",
+      "md5": "ae296834d6afe1b9cfafb6da668d5c0e",
+      "acl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}"
+    }
+  ],
+  "production": [
+    {
+      "name": "fn_transfer_inventory",
+      "args": "p_business_id uuid, p_inventory_item_id uuid, p_from_location_id uuid, p_to_location_id uuid, p_qty numeric, p_notes text",
+      "md5": "220be0af82a92406b8f141ab3cb279d7",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}"
+    },
+    {
+      "name": "fn_write_audit",
+      "args": "p_action text, p_details text",
+      "md5": "4ab39d24cd80134b7ca7812c8a38dd7d",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}"
+    }
+  ],
+  "transfer_function_identical": true,
+  "audit_contract_note": "Same arguments and audit_logs result. TEST is hardened and prefixes Client:; production legacy does not prefix. Support both observed response actions; do not change SQL or claim backend hardening parity."
+}

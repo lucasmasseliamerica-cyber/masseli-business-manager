@@ -1,0 +1,23 @@
+{
+  "result": "PASS",
+  "new_browser_checks": [
+    "actual transfer and audit hooks confirm one linked pair and one production-legacy audit receipt",
+    "actual transfer and audit hooks confirm one linked pair and one TEST-prefixed audit receipt",
+    "lost: actual transfer form freezes uncertainty, skips audit and blocks another send after reopening",
+    "503: actual transfer form freezes uncertainty, skips audit and blocks another send after reopening",
+    "truncated: actual transfer form freezes uncertainty, skips audit and blocks another send after reopening",
+    "wrong: actual transfer form freezes uncertainty, skips audit and blocks another send after reopening",
+    "confirmed transfer with failed inventory reload still appends one audit and warns without resending stock",
+    "503: saved transfer with unconfirmed audit closes with a specific warning and never replays stock",
+    "wrong: saved transfer with unconfirmed audit closes with a specific warning and never replays stock",
+    "truncated: saved transfer with unconfirmed audit closes with a specific warning and never replays stock",
+    "refresh: saved transfer with unconfirmed audit closes with a specific warning and never replays stock",
+    "transfer-specific precision and same-location rejection stay local before either write",
+    "archived inventory is rejected before transfer and audit"
+  ],
+  "untargeted_functions_preserved": 191,
+  "historical_log_audit_reused_exactly": true,
+  "external_requests": 0,
+  "real_business_writes": 0,
+  "historical_c1_c2_cycles_repeated": 0
+}
