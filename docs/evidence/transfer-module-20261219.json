@@ -1,0 +1,16 @@
+{
+  "result": "PASS",
+  "new_transfer_module_checks": [
+    "transfer guard uses the actual single TRANSFER_OUT receipt contract",
+    "wrong item/company/source/type/delta or incomplete cost stays unconfirmed",
+    "missing/same destination and invalid business request cannot produce a confirmed receipt",
+    "confirmed transfer returns once without a second send",
+    "lost, timeout or gateway transfer replies freeze uncertainty without retry",
+    "truncated or misbound successful replies remain unknown",
+    "audit receipt supports both observed production legacy and TEST Client-prefix actions",
+    "audit success requires matching company, actor, event, details and returned identity"
+  ],
+  "real_transfers": 0,
+  "network_requests": 0,
+  "accepted_c1_cycle_repeated": false
+}
