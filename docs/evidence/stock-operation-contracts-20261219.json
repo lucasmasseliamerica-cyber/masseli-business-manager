@@ -1,0 +1,25 @@
+{
+  "functions": [
+    {
+      "name": "fn_adjust_inventory_count",
+      "args": "p_business_id uuid, p_inventory_item_id uuid, p_location_id uuid, p_new_qty numeric, p_reason text, p_notes text",
+      "definition_md5": "ce5f2ab5348165439c90212c1f5f90ce",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}"
+    },
+    {
+      "name": "fn_receive_manual_stock",
+      "args": "p_business_id uuid, p_inventory_item_id uuid, p_location_id uuid, p_qty numeric, p_notes text",
+      "definition_md5": "615fda2ac6d504cadda02ae0ad91a12b",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}"
+    },
+    {
+      "name": "fn_record_waste",
+      "args": "p_business_id uuid, p_inventory_item_id uuid, p_location_id uuid, p_qty numeric, p_reason text, p_notes text",
+      "definition_md5": "185a854265f9f345b44c96ce31aa3485",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}"
+    }
+  ],
+  "test_matches_production": true,
+  "sql_changes": 0,
+  "scope": "client quantity validation/reply interpretation only"
+}

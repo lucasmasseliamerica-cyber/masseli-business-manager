@@ -1,0 +1,16 @@
+{
+  "result": "PASS",
+  "new_guard_checks": [
+    "read scope comes only from the current company's product references",
+    "normal authenticated batch photo authorization is recognized as a read",
+    "another project, bucket or upload endpoint is not admitted",
+    "writes, deletes and stock RPCs never enter the photo-read allowance",
+    "out-of-scope paths, excessive expiry and extra write-like fields are refused",
+    "foreign-company paths remain refused even if supplied in an allowed-path set",
+    "application photo implementation is unchanged from the accepted release"
+  ],
+  "network_requests": 0,
+  "business_writes": 0,
+  "accepted_historical_suites_reexecuted": 0,
+  "scope": "future local test dispatchers only; consumed case44 driver and markers were not changed or rerun"
+}
