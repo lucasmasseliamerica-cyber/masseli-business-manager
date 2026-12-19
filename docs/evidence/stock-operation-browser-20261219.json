@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "new_browser_checks": [
+    "actual count form preserves a three-decimal target instead of rounding it to two decimals",
+    "actual loss form rejects precision/overspend locally and retains one confirmed waste movement after reload",
+    "lost: actual form freezes the uncertain write and shared transport blocks another stock mutation",
+    "503: actual form freezes the uncertain write and shared transport blocks another stock mutation",
+    "truncated: actual form freezes the uncertain write and shared transport blocks another stock mutation",
+    "wrong: actual form freezes the uncertain write and shared transport blocks another stock mutation",
+    "a confirmed waste followed by failed refresh is reported as recorded, with no repeat request",
+    "archived item cannot be used for a new stock action"
+  ],
+  "untargeted_functions_preserved": 194,
+  "external_requests": 0,
+  "real_business_writes": 0,
+  "historical_c1_c2_cycles_repeated": 0
+}

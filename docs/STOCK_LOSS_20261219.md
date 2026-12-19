@@ -1,0 +1,17 @@
+# Perdas de estoque e precisão da interface — caso44
+
+A interface publicada usava duas casas na contagem, embora o C1 histórico já tivesse validado três casas. Esta candidata restaura a precisão de estoque separada dos valores monetários, rejeita quantidade vazia/negativa ou com mais de três casas antes do envio e bloqueia novas ações em itens arquivados. O ciclo C1 de ajustes/transferências não foi reexecutado; a interface de transferência permanece idêntica à main.
+
+As respostas de fn_receive_manual_stock, fn_adjust_inventory_count e fn_record_waste agora precisam confirmar empresa, item, local e tipo de recibo. Recebimento/perda conferem a quantidade solicitada, e perda exige vínculo com movimento e os dados da perda. A contagem absoluta aceita o delta calculado sob lock no servidor. HTTP408/5xx, falha de rede, JSON truncado ou recibo divergente ficam como resultado desconhecido e bloqueiam outro envio na sessão. Uma atualização visual que falha depois do recibo confirmado continua sendo descrita como gravada.
+
+Nenhuma função SQL, política ou permissão foi alterada. Catálogo confirmou as mesmas definições/ACLs das três RPCs no TEST e na produção. As regras de estoque insuficiente e os locks continuam no servidor. Esta entrega não promete idempotência durável de estoque após reload: após um resultado desconhecido é necessário reconciliar saldo e histórico; não há retry automático nem compensação presumida.
+
+Validação nova: 11 verificações do módulo, oito cenários Chromium com hook/componente reais e HTTP sintético, preservação de 194 funções não alvo e build concluído. Sem rede externa ou negócio real nos checks locais. O C1 aceito e os marcadores C2 consumidos foram apenas lidos, sem repetição, alteração ou retomada de seed.
+
+Ensaio autenticado ainda pendente: um item novo do caso44, SKU QA44-LOSS, na unidade QA existente, quantidade inicial 0,123 litro e custo unitário 0,1000. Uma única perda de 0,123 litro deve zerar a posição, gerar custo de US$0,01 e um vínculo de histórico de perda. Após reload/leitura, o próprio item será arquivado. Histórico residual esperado: cadastro, posição zerada, movimento inicial +0,123, movimento WASTE -0,123, uma perda e auditorias. Nenhum item, posição, movimento ou perda históricos será alterado ou excluído. O ensaio não inclui contagem real, transferência, recebimento adicional, venda, compra, despesa, pagamento ou Stripe.
+
+O escopo novo é a jornada normal de perda pela aplicação atual. Não reutiliza os IDs, autorização, launcher, SQL, conexão ou orçamento de seed dos casos C2 antigos. Os artefatos históricos permanecem preservados.
+
+Checks: node qa/stock-operation-replies.test.mjs. Para o navegador, defina NEXALVO_PLAYWRIGHT_PACKAGE_JSON apontando para package.json de uma instalação existente do Playwright e execute qa/stock-operation-replies.browser.mjs. Nenhuma dependência foi adicionada. O aviso de bundle maior que 500kB permanece.
+
+Estado: candidata isolada baseada em main c67515fbd7660c7edaeccce97ef7e5df21300907, sem publicação em produção e sem envios do ensaio autenticado até esta preparação. Concorrência autenticada entre operadores, estoque insuficiente concorrente, cobertura de caixa e os blocos4–7 permanecem pendentes. O aceite C1 histórico não implica paridade integral de todo o código legado publicado, especialmente da auditoria de transferências; essa diferença deve ser revisada sem repetir o ciclo aceito.

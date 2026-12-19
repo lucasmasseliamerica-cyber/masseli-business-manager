@@ -1,3 +1,4 @@
+import { roundStockQty, parseStockQuantity, isStockRpc, sendStockRpc } from "./stockOperations.js";
 import { validateInventoryDraft, inventoryCatalogPatch, sendInventoryCatalogWrite } from "./inventoryCatalog.js";
 import { creationScope, loadPendingCreation, performCreation, creationArgs, isCreationRpc, sendCreationRpc } from "./creationRequests.js";
 const EXPENSE_IDEMPOTENCY_ENABLED = import.meta.env.VITE_EXPENSE_IDEMPOTENCY_ENABLED === "true";
@@ -2310,6 +2311,10 @@ const supabaseRest = {
     });
     const harmless = ["current_business_id", "user_can", "fn_user_controls_employee", "fn_write_audit", "fn_reconcile_business_alerts"].includes(fnName);
     if (_unconfirmedRpcWrite && !harmless) { const error = new Error("A previous operation could not be confirmed. Refresh and check the history before making another change."); error.commitUncertain = true; throw error; }
+    if (isStockRpc(fnName)) return sendStockRpc(fnName, args, {
+      send: () => supabaseFetch("/rest/v1/rpc/" + fnName, { method: "POST", body: JSON.stringify(args) }),
+      onUnknown: (operation) => { _unconfirmedRpcWrite = operation; },
+    });
     if (fnName === "fn_add_initial_stock") return sendInventoryCatalogWrite({
       send: () => supabaseFetch("/rest/v1/rpc/" + fnName, { method: "POST", body: JSON.stringify(args) }),
       businessId: args.p_business_id,
@@ -6663,7 +6668,7 @@ function StockActionModal({ mode, item, inventory, setInventory, locations = [],
   const currentBase = inventory.find((i) => i.id === itemId) || item;
   const selectedStock = currentBase.stocks?.find((s) => s.locationId === locationId);
   const current = inventoryOps?.remote ? { ...currentBase, locationId, location: locations.find((l) => l.id === locationId)?.name || "", qty: selectedStock?.qty ?? 0, costPerUnit: selectedStock?.costPerUnit ?? currentBase.costPerUnit } : currentBase;
-  const diff = round2(Number(newQty) - current.qty);
+  const diff = inventoryOps?.remote ? roundStockQty(Number(newQty) - current.qty) : round2(Number(newQty) - current.qty);
 
   // Operation identity is now a PURE function of what the user is asking for (mode + item + the
   // relevant values) — no uid()/useRef involved. This is what makes it survive a real browser
@@ -6689,9 +6694,13 @@ function StockActionModal({ mode, item, inventory, setInventory, locations = [],
     setSubmitting(true);
     try {
       if (inventoryOps?.remote) {
+        if (currentBase.active === false) { setError("Select an active inventory item."); return; }
         if (!activeLocations.some((l) => l.id === locationId)) { setError("Select an active location."); return; }
+        let amount;
+        try { amount = parseStockQuantity(mode === "adjust" ? newQty : qty, { allowZero: mode === "adjust" }); }
+        catch (e) { setError(e.message); return; }
         if (mode === "receive") {
-          const addQty = Number(qty);
+          const addQty = amount;
           if (!Number.isFinite(addQty) || addQty <= 0) { setError("Enter a quantity greater than zero."); return; }
           try {
             await inventoryOps.receive(current, addQty, notes);
@@ -6711,10 +6720,10 @@ function StockActionModal({ mode, item, inventory, setInventory, locations = [],
           // negative p_new_qty server-side. Zero itself stays a legitimate counted quantity
           // (a physical count can genuinely find nothing on the shelf) — only NaN/blank and
           // negative values are rejected here, before the RPC is ever called.
-          const parsedQty = Number(newQty);
+          const parsedQty = amount;
           if (newQty === "" || !Number.isFinite(parsedQty)) { setError("Enter a valid counted quantity."); return; }
           if (parsedQty < 0) { setError("Counted quantity cannot be negative."); return; }
-          const nq = round2(parsedQty);
+          const nq = roundStockQty(parsedQty);
           if (nq === current.qty) { showToast("No change to save"); onClose(); return; }
           try {
             await inventoryOps.adjust(current, nq, reason, notes);
@@ -6728,7 +6737,7 @@ function StockActionModal({ mode, item, inventory, setInventory, locations = [],
             else { setUncertain(!!e?.commitUncertain); setError(e?.message || "Could not save this count."); return; }
           }
         } else if (mode === "waste") {
-          const wasteQty = Number(qty);
+          const wasteQty = amount;
           if (!Number.isFinite(wasteQty) || wasteQty <= 0) { setError("Enter a quantity greater than zero."); return; }
           if (wasteQty > current.qty) { setError(`Only ${current.qty} ${current.unit} in stock — can't waste more than that.`); return; }
           try {
@@ -6831,12 +6840,12 @@ function StockActionModal({ mode, item, inventory, setInventory, locations = [],
       {inventoryOps?.remote && <Field dark={dark} label={translateUI("Location")}><Select dark={dark} value={locationId} onChange={(e) => { setLocationId(e.target.value); setNewQty(currentBase.stocks?.find((s) => s.locationId === e.target.value)?.qty ?? 0); }}>{activeLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</Select><div className="text-xs mt-1">{translateUI("Available:")}{" "}{current.qty} {translateUI(current.unit)}</div></Field>}
       {mode !== "adjust" ? (
         <Field dark={dark} label={interpolateUI("Quantity ({0})",[current.unit])}>
-          <Input dark={dark} type="number" min="0.01" step="0.01" value={qty} onChange={(e) => setQty(e.target.value)} />
+          <Input dark={dark} type="number" min={inventoryOps?.remote ? "0.001" : "0.01"} step={inventoryOps?.remote ? "0.001" : "0.01"} value={qty} onChange={(e) => setQty(e.target.value)} />
         </Field>
       ) : (
         <>
           <Field dark={dark} label={interpolateUI("New counted quantity ({0}) — system says {1}",[current.unit,current.qty])}>
-            <Input dark={dark} type="number" min="0" step="0.01" value={newQty} onChange={(e) => setNewQty(e.target.value)} />
+            <Input dark={dark} type="number" min="0" step={inventoryOps?.remote ? "0.001" : "0.01"} value={newQty} onChange={(e) => setNewQty(e.target.value)} />
           </Field>
           {diff !== 0 && (
             <div className="text-xs font-semibold mb-3 px-3 py-2 rounded-xl" style={{ background: diff > 0 ? "#1E3A0F" : "#3A0F1E", color: diff > 0 ? C.lime : "#FF6B85" }}>{translateUI("Difference:")}{diff > 0 ? "+" : ""}{diff} {translateUI(current.unit)}
