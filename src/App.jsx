@@ -1,3 +1,4 @@
+import { validateInventoryDraft, inventoryCatalogPatch, sendInventoryCatalogWrite } from "./inventoryCatalog.js";
 import { creationScope, loadPendingCreation, performCreation, creationArgs, isCreationRpc, sendCreationRpc } from "./creationRequests.js";
 const EXPENSE_IDEMPOTENCY_ENABLED = import.meta.env.VITE_EXPENSE_IDEMPOTENCY_ENABLED === "true";
 const PURCHASE_IDEMPOTENCY_ENABLED = import.meta.env.VITE_PURCHASE_IDEMPOTENCY_ENABLED === "true";
@@ -2309,6 +2310,13 @@ const supabaseRest = {
     });
     const harmless = ["current_business_id", "user_can", "fn_user_controls_employee", "fn_write_audit", "fn_reconcile_business_alerts"].includes(fnName);
     if (_unconfirmedRpcWrite && !harmless) { const error = new Error("A previous operation could not be confirmed. Refresh and check the history before making another change."); error.commitUncertain = true; throw error; }
+    if (fnName === "fn_add_initial_stock") return sendInventoryCatalogWrite({
+      send: () => supabaseFetch("/rest/v1/rpc/" + fnName, { method: "POST", body: JSON.stringify(args) }),
+      businessId: args.p_business_id,
+      expectedFields: { name: args.p_name, sku: args.p_sku, category: args.p_category || null, unit: args.p_unit,
+        min_qty: args.p_min_qty, max_qty: args.p_max_qty, supplier_id: args.p_supplier_id, notes: args.p_notes, active: true },
+      onUnknown: () => { _unconfirmedRpcWrite = { fnName, at: Date.now() }; },
+    });
     let res;
     try { res = await supabaseFetch("/rest/v1/rpc/" + fnName, { method: "POST", body: JSON.stringify(args) }); }
     catch (cause) {
@@ -2811,7 +2819,7 @@ function useSupabaseInventory(businessId, locations, reportLoadError, clearLoadE
     const mapped = (items || []).map((i) => {
       const st = stockByItem.get(i.id);
       return {
-        id: i.id, name: i.name, sku: i.sku || "", category: i.category || "", unit: i.unit,
+        id: i.id, updatedAt: i.updated_at, name: i.name, sku: i.sku || "", category: i.category || "", unit: i.unit,
         stocks: (stock || []).filter((x) => x.inventory_item_id === i.id).map((x) => ({ locationId: x.location_id, qty: Number(x.qty || 0), costPerUnit: Number(x.avg_cost_per_unit || 0) })),
         qty: Number(st?.qty || 0), minQty: Number(i.min_qty || 0), maxQty: Number(i.max_qty || 0),
         costPerUnit: Number(st?.avg_cost_per_unit || 0), supplierId: i.supplier_id || "",
@@ -2850,6 +2858,23 @@ function useSupabaseInventory(businessId, locations, reportLoadError, clearLoadE
 
   const ops = useMemo(() => ({
     remote: true,
+    async updateItem(item, fields) {
+      if (_unconfirmedRpcWrite) { const e = new Error("A previous operation could not be confirmed. Reload and check its history before editing."); e.commitUncertain = true; throw e; }
+      const request = inventoryCatalogPatch(fields, item, businessId);
+      const row = await sendInventoryCatalogWrite({
+        send: () => supabaseFetch("/rest/v1/inventory_items?id=eq." + request.id + "&business_id=eq." + businessId + "&updated_at=eq." + encodeURIComponent(request.expected.updated_at), {
+          method: "PATCH", headers: { Prefer: "return=representation" }, body: JSON.stringify(request.patch),
+        }),
+        businessId, id: item.id, array: true, expectedFields: request.patch,
+        onUnknown: () => { _unconfirmedRpcWrite = { fnName: "inventory_catalog_update", at: Date.now() }; },
+      });
+      try { return await reload(); }
+      catch (e) {
+        reportLoadError?.("inventory", "reload", e.message);
+        const error = new Error("The item was updated, but the screen could not refresh. Reload before editing again.");
+        error.rpcSucceeded = true; error.staleData = true; error.result = row; throw error;
+      }
+    },
     async createItem(payload) {
       if (!payload.locationId) throw new Error("Select a storage location.");
       // fn_add_initial_stock itself is NOT wrapped here — a failure there must keep throwing
@@ -6388,11 +6413,11 @@ function InventoryView({ dark, inventory, setInventory, settings, suppliers, sho
   const [selected, setSelected] = useState(null);
   const [quickPO, setQuickPO] = useState(null); // pre-filled item for a quick "Create Purchase" flow
 
-  const withStatus = inventory.filter((i) => i.active !== false).map((i) => ({ ...i, _status: stockStatus(i), _expiry: expiryStatus(i) }));
+  const withStatus = inventory.filter((i) => tabMode === "archived" ? i.active === false : i.active !== false).map((i) => ({ ...i, _status: stockStatus(i), _expiry: expiryStatus(i) }));
   const filtered = tabMode === "low" ? withStatus.filter((i) => i._status !== "NORMAL" || i._expiry) : withStatus;
   const totalValue = round2(inventoryLocationRows(inventory).reduce((a, i) => a + i.qty * i.costPerUnit, 0));
-  const reorderList = withStatus.filter((i) => i._status !== "NORMAL" && suggestedOrderQty(i) > 0);
-  const expiringList = withStatus.filter((i) => i._expiry).sort((a, b) => new Date(a.expiresAt) - new Date(b.expiresAt));
+  const reorderList = withStatus.filter((i) => i.active !== false && i._status !== "NORMAL" && suggestedOrderQty(i) > 0);
+  const expiringList = withStatus.filter((i) => i.active !== false && i._expiry).sort((a, b) => new Date(a.expiresAt) - new Date(b.expiresAt));
 
   const openAction = (mode, item) => { setSelected(item); setModal(mode); };
   const canExport = can("viewFinancials");
@@ -6410,7 +6435,7 @@ function InventoryView({ dark, inventory, setInventory, settings, suppliers, sho
         action={can("adjustInventory") ? <PrimaryButton onClick={() => { setSelected(null); setModal("new"); }}><Plus size={16} />{translateUI("New Item")}</PrimaryButton> : null} />
 
       <div className="flex gap-2 mb-4 items-center flex-wrap">
-        {[["all", "All Items"], ["low", "Needs Attention"]].map(([id, label]) => (
+        {[["all", "All Items"], ["low", "Needs Attention"], ["archived", "Archived Items"]].map(([id, label]) => (
           <button key={id} onClick={() => setTabMode(id)} className="px-3 py-1.5 rounded-full text-xs font-bold"
             style={{ background: tabMode === id ? C.lime : (dark ? C.surfaceDark : C.white), color: tabMode === id ? C.black : (dark ? C.white : C.black), border: `1px solid ${dark ? C.borderDark : C.borderLight}` }}>
             {translateUI(label)}
@@ -6467,6 +6492,7 @@ function InventoryView({ dark, inventory, setInventory, settings, suppliers, sho
               </div>
             </div>
             <div className="flex gap-2 flex-wrap">
+              {can("adjustInventory") && <GhostButton dark={dark} style={{ padding: "6px 10px", fontSize: 12 }} onClick={() => openAction("edit", i)}><Edit2 size={13} />{" "}{translateUI("Edit Item")}</GhostButton>}
               {can("manageInventory") && <GhostButton dark={dark} style={{ padding: "6px 10px", fontSize: 12 }} onClick={() => openAction("receive", i)}><PackagePlus size={13} />{" "}{translateUI("Receive")}</GhostButton>}
               {can("adjustInventory") && <GhostButton dark={dark} style={{ padding: "6px 10px", fontSize: 12 }} onClick={() => openAction("adjust", i)}><Edit2 size={13} />{" "}{translateUI("Adjust")}</GhostButton>}
               {can("manageInventory") && <GhostButton dark={dark} style={{ padding: "6px 10px", fontSize: 12 }} onClick={() => openAction("waste", i)}><PackageMinus size={13} />{" "}{translateUI("Waste")}</GhostButton>}
@@ -6477,7 +6503,7 @@ function InventoryView({ dark, inventory, setInventory, settings, suppliers, sho
         ))}
       </Card>
 
-      {modal && modal !== "new" && modal !== "history" && modal !== "transfer" && selected && (
+      {modal && modal !== "new" && modal !== "edit" && modal !== "history" && modal !== "transfer" && selected && (
         <StockActionModal mode={modal} item={selected} inventory={inventory} setInventory={setInventory} dark={dark}
           onClose={() => setModal(null)} suppliers={suppliers} locations={locations} showToast={showToast} wasteTx={wasteTx} persistWaste={persistWaste}
           invTx={invTx} setInvTx={setInvTx} currentUser={currentUser} can={can} auditLog={auditLog} setAuditLog={setAuditLog} inventoryOps={inventoryOps} />
@@ -6489,8 +6515,8 @@ function InventoryView({ dark, inventory, setInventory, settings, suppliers, sho
         <InventoryHistoryModal dark={dark} item={selected} invTx={invTx} suppliers={suppliers} purchaseOrders={purchaseOrders} onClose={() => setModal(null)} can={can} />
       )}
 
-      {modal === "new" && (
-        <NewInventoryItemModal dark={dark} onClose={() => setModal(null)} inventory={inventory} setInventory={setInventory}
+      {(modal === "new" || modal === "edit") && (
+        <NewInventoryItemModal item={modal === "edit" ? selected : null} dark={dark} onClose={() => setModal(null)} inventory={inventory} setInventory={setInventory}
           settings={settings} suppliers={suppliers} showToast={showToast} currentUser={currentUser} can={can} auditLog={auditLog} setAuditLog={setAuditLog}
           invTx={invTx} setInvTx={setInvTx} locations={locations} inventoryOps={inventoryOps} />
       )}
@@ -6504,104 +6530,81 @@ function InventoryView({ dark, inventory, setInventory, settings, suppliers, sho
   );
 }
 
-function NewInventoryItemModal({ dark, onClose, inventory, setInventory, settings, suppliers, showToast, currentUser, can, auditLog, setAuditLog, invTx, setInvTx, locations, inventoryOps }) {
+function NewInventoryItemModal({ dark, onClose, inventory, setInventory, settings, suppliers, showToast, currentUser, can, auditLog, setAuditLog, invTx, setInvTx, locations, inventoryOps, item: existing = null }) {
   const { translateUI } = useLanguage();
-  const [name, setName] = useState("");
-  const [sku, setSku] = useState("");
-  const [category, setCategory] = useState(settings.inventoryCategories[0]);
-  const [unit, setUnit] = useState(settings.units[0]);
+  const editing = !!existing;
+  const [name, setName] = useState(existing?.name || "");
+  const [sku, setSku] = useState(existing?.sku || "");
+  const [category, setCategory] = useState(existing?.category || settings.inventoryCategories[0] || "");
+  const [unit, setUnit] = useState(existing?.unit || settings.units[0] || "");
   const [qty, setQty] = useState(0);
-  const [minQty, setMinQty] = useState(0);
-  const [maxQty, setMaxQty] = useState(0);
+  const [minQty, setMinQty] = useState(existing?.minQty ?? 0);
+  const [maxQty, setMaxQty] = useState(existing?.maxQty ?? 0);
   const [costPerUnit, setCostPerUnit] = useState(0);
-  const [supplierId, setSupplierId] = useState(suppliers[0]?.id || "");
-  const [locationId, setLocationId] = useState((locations || []).find((l) => l.active !== false)?.id || "");
-  const [notes, setNotes] = useState("");
+  const [supplierId, setSupplierId] = useState(existing ? existing.supplierId || "" : suppliers[0]?.id || "");
+  const [locationId, setLocationId] = useState((locations || []).find(l => l.active !== false)?.id || "");
+  const [notes, setNotes] = useState(existing?.notes || "");
+  const [active, setActive] = useState(existing?.active !== false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
+  const categories = [...new Set([...(settings.inventoryCategories || []), category].filter(Boolean))];
+  const units = [...new Set([...(settings.units || []), unit].filter(Boolean))];
 
   const save = async () => {
-    if (submitting) return;
-    if (!can("adjustInventory")) { setError("You don't have permission to add inventory items."); return; }
-    if (!name.trim()) { setError("Item name is required."); return; }
-    if (Number(minQty) > Number(maxQty) && Number(maxQty) > 0) { setError("Minimum stock can't exceed maximum stock."); return; }
+    if (submitting || uncertain) return;
+    setError("");
+    if (!can("adjustInventory")) { setError("You don't have permission to edit inventory items."); return; }
+    let fields;
+    try { fields = validateInventoryDraft({ name, sku, category, unit, qty, minQty, maxQty, costPerUnit, supplierId, locationId, notes, active },
+      { inventory, suppliers, locations, settings, existing }); }
+    catch (e) { setError(e.message); return; }
     setSubmitting(true);
     try {
-      const startQty = clamp0(round2(Number(qty)));
-      const startCost = clamp0(round2(Number(costPerUnit)));
-      const locName = (locations || []).find((l) => l.id === locationId)?.name || "";
-      const item = {
-        id: newDbId(), name: name.trim(), sku, category, unit, qty: startQty,
-        minQty: clamp0(Number(minQty)), maxQty: clamp0(Number(maxQty)), costPerUnit: startCost,
-        supplierId, locationId, location: locName, notes,
-      };
       if (inventoryOps?.remote) {
-        try {
-          await inventoryOps.createItem(item);
-          await logAudit(auditLog, setAuditLog, currentUser, "Inventory Item Created", `${item.name} · starting qty ${item.qty} ${item.unit}`);
-          showToast(`${item.name} added to inventory`);
-          onClose();
-        } catch (e) {
-          // rpcSucceeded (set by useSupabaseInventory.createItem) means fn_add_initial_stock
-          // itself already committed — the item really exists. This must never be shown as
-          // "create failed", or the user could be misled into creating a duplicate item.
-          if (e?.rpcSucceeded) { showToast(e.message, "good"); onClose(); }
-          else { setError(e?.message || "Could not create this item."); }
-        }
-        return;
-      }
-      await setInventory([item, ...inventory]);
-
-      // A brand-new item with a non-zero starting quantity is itself an inventory movement and
-      // belongs in the ledger just like a purchase or adjustment — otherwise the ledger can't
-      // account for where that opening balance came from.
-      if (startQty > 0) {
-        await setInvTx([InventoryService.makeLedgerEntry({
-          itemId: item.id, itemName: item.name, type: "Initial Stock", qty: startQty, unit: item.unit,
-          unitCost: startCost, totalCost: round2(startQty * startCost),
+        if (editing) await inventoryOps.updateItem(existing, fields);
+        else await inventoryOps.createItem(fields);
+      } else if (editing) {
+        await setInventory(inventory.map(i => i.id === existing.id ? { ...i, ...fields } : i));
+      } else {
+        const item = { ...fields, id: newDbId(), location: (locations || []).find(l => l.id === fields.locationId)?.name || "" };
+        await setInventory([item, ...inventory]);
+        if (item.qty > 0) await setInvTx([InventoryService.makeLedgerEntry({
+          itemId: item.id, itemName: item.name, type: "Initial Stock", qty: item.qty, unit: item.unit,
+          unitCost: item.costPerUnit, totalCost: round2(item.qty * item.costPerUnit),
           referenceId: item.id, referenceLabel: "New item", note: "Opening balance recorded when item was created",
         }), ...(invTx || [])]);
       }
-
-      await logAudit(auditLog, setAuditLog, currentUser, "Inventory Item Created", `${item.name} · starting qty ${item.qty} ${item.unit}`);
-      showToast(`${item.name} added to inventory`);
+      await logAudit(auditLog, setAuditLog, currentUser, editing ? "Inventory Item Updated" : "Inventory Item Created", fields.name);
+      showToast(editing ? "Inventory item updated" : "Inventory item added");
       onClose();
-    } finally {
-      setSubmitting(false);
-    }
+    } catch (e) {
+      if (e?.rpcSucceeded) { showToast(e.message, "good"); onClose(); }
+      else { setUncertain(!!e?.commitUncertain); setError(e?.message || "Could not save this inventory item."); }
+    } finally { setSubmitting(false); }
   };
 
   return (
-    <Modal title={translateUI("New Inventory Item")} onClose={onClose} dark={dark}>
-      <Field dark={dark} label={translateUI("Item Name")}><Input dark={dark} value={name} onChange={(e) => setName(e.target.value)} /></Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field dark={dark} label={translateUI("SKU")}><Input dark={dark} value={sku} onChange={(e) => setSku(e.target.value)} /></Field>
-        <Field dark={dark} label={translateUI("Category")}>
-          <Select dark={dark} value={category} onChange={(e) => setCategory(e.target.value)}>{settings.inventoryCategories.map((c) => <option key={c} value={c}>{translateUI(c)}</option>)}</Select>
-        </Field>
-        <Field dark={dark} label={translateUI("Unit")}>
-          <Select dark={dark} value={unit} onChange={(e) => setUnit(e.target.value)}>{settings.units.map((u) => <option key={u} value={u}>{translateUI(u)}</option>)}</Select>
-        </Field>
-        <Field dark={dark} label={translateUI("Starting Quantity")}><Input dark={dark} type="number" min="0" step="0.01" value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
-        <Field dark={dark} label={translateUI("Minimum Stock")}><Input dark={dark} type="number" min="0" step="0.01" value={minQty} onChange={(e) => setMinQty(e.target.value)} /></Field>
-        <Field dark={dark} label={translateUI("Maximum Stock")}><Input dark={dark} type="number" min="0" step="0.01" value={maxQty} onChange={(e) => setMaxQty(e.target.value)} /></Field>
-        <Field dark={dark} label={translateUI("Cost per Unit ($)")}><Input dark={dark} type="number" min="0" step="0.01" value={costPerUnit} onChange={(e) => setCostPerUnit(e.target.value)} /></Field>
-        <Field dark={dark} label={translateUI("Preferred Supplier")}>
-          <Select dark={dark} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-            <option value="">—</option>
-            {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </Select>
-        </Field>
-      </div>
-      <Field dark={dark} label={translateUI("Storage Location")}>
-        <Select dark={dark} value={locationId} onChange={(e) => setLocationId(e.target.value)}>
-          <option value="">—</option>
-          {(locations || []).filter((l) => l.active !== false).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </Select>
-      </Field>
-      <Field dark={dark} label={translateUI("Notes")}><TextArea dark={dark} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-      {error && <div className="text-xs font-semibold mb-3 px-3 py-2 rounded-xl" style={{ background: "#3A0F1E", color: "#FF6B85" }}>{translateUI(error)}</div>}
-      <PrimaryButton full disabled={submitting} onClick={save}><Check size={16} /> {submitting ? translateUI("Saving…") : translateUI("Save Item")}</PrimaryButton>
+    <Modal title={translateUI(editing ? "Edit Inventory Item" : "New Inventory Item")} onClose={() => { if (!submitting) onClose(); }} dark={dark}>
+      <fieldset disabled={submitting || uncertain}>
+        <Field dark={dark} label={translateUI("Item Name")}><Input dark={dark} value={name} onChange={e => setName(e.target.value)} /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field dark={dark} label={translateUI("SKU")}><Input dark={dark} value={sku} onChange={e => setSku(e.target.value)} /></Field>
+          <Field dark={dark} label={translateUI("Category")}><Select dark={dark} value={category} onChange={e => setCategory(e.target.value)}>{categories.map(c => <option key={c} value={c}>{translateUI(c)}</option>)}</Select></Field>
+          <Field dark={dark} label={translateUI("Unit")}><Select dark={dark} disabled={editing} value={unit} onChange={e => setUnit(e.target.value)}>{units.map(u => <option key={u} value={u}>{translateUI(u)}</option>)}</Select></Field>
+          {!editing && <Field dark={dark} label={translateUI("Starting Quantity")}><Input dark={dark} type="number" min="0" step="0.001" value={qty} onChange={e => setQty(e.target.value)} /></Field>}
+          <Field dark={dark} label={translateUI("Minimum Stock")}><Input dark={dark} type="number" min="0" step="0.001" value={minQty} onChange={e => setMinQty(e.target.value)} /></Field>
+          <Field dark={dark} label={translateUI("Maximum Stock")}><Input dark={dark} type="number" min="0" step="0.001" value={maxQty} onChange={e => setMaxQty(e.target.value)} /></Field>
+          {!editing && <Field dark={dark} label={translateUI("Cost per Unit ($)")}><Input dark={dark} type="number" min="0" step="0.0001" value={costPerUnit} onChange={e => setCostPerUnit(e.target.value)} /></Field>}
+          <Field dark={dark} label={translateUI("Preferred Supplier")}><Select dark={dark} value={supplierId} onChange={e => setSupplierId(e.target.value)}><option value="">—</option>{suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>
+        </div>
+        {!editing && <Field dark={dark} label={translateUI("Storage Location")}><Select dark={dark} value={locationId} onChange={e => setLocationId(e.target.value)}><option value="">—</option>{(locations || []).filter(l => l.active !== false).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</Select></Field>}
+        {editing && <p className="text-xs mb-3">{translateUI("Quantity, cost and unit are preserved. Use stock actions to change balances.")}</p>}
+        {editing && <label className="flex gap-2 mb-3"><input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} />{translateUI("Active item")}</label>}
+        <Field dark={dark} label={translateUI("Notes")}><TextArea dark={dark} value={notes} onChange={e => setNotes(e.target.value)} /></Field>
+      </fieldset>
+      {error && <div role="alert" className="text-xs font-semibold mb-3 px-3 py-2 rounded-xl" style={{ background: "#3A0F1E", color: "#FF6B85" }}>{translateUI(error)}</div>}
+      <PrimaryButton full disabled={submitting || uncertain} onClick={save}><Check size={16} />{translateUI(submitting ? "Saving…" : editing ? "Save Changes" : "Save Item")}</PrimaryButton>
     </Modal>
   );
 }

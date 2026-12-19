@@ -1,0 +1,13 @@
+{
+  "result": "PASS",
+  "new_readonly_checks": [
+    "active view retains reorder/expiry recommendations and excludes archived items",
+    "archived low/expired item appears once, outside operational recommendations",
+    "switching tabs preserves active recommendations and sends no writes or external requests",
+    "all 194 other functions, HTTP transport and accepted catalog write module are unchanged"
+  ],
+  "functions_preserved_since_operational_acceptance": 194,
+  "business_writes": 0,
+  "external_requests": 0,
+  "historical_accepted_suites_reexecuted": 0
+}
