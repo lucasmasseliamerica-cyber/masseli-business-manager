@@ -6416,8 +6416,8 @@ function InventoryView({ dark, inventory, setInventory, settings, suppliers, sho
   const withStatus = inventory.filter((i) => tabMode === "archived" ? i.active === false : i.active !== false).map((i) => ({ ...i, _status: stockStatus(i), _expiry: expiryStatus(i) }));
   const filtered = tabMode === "low" ? withStatus.filter((i) => i._status !== "NORMAL" || i._expiry) : withStatus;
   const totalValue = round2(inventoryLocationRows(inventory).reduce((a, i) => a + i.qty * i.costPerUnit, 0));
-  const reorderList = withStatus.filter((i) => i._status !== "NORMAL" && suggestedOrderQty(i) > 0);
-  const expiringList = withStatus.filter((i) => i._expiry).sort((a, b) => new Date(a.expiresAt) - new Date(b.expiresAt));
+  const reorderList = withStatus.filter((i) => i.active !== false && i._status !== "NORMAL" && suggestedOrderQty(i) > 0);
+  const expiringList = withStatus.filter((i) => i.active !== false && i._expiry).sort((a, b) => new Date(a.expiresAt) - new Date(b.expiresAt));
 
   const openAction = (mode, item) => { setSelected(item); setModal(mode); };
   const canExport = can("viewFinancials");

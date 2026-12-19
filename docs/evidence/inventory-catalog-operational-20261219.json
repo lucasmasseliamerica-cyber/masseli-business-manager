@@ -1,0 +1,75 @@
+{
+  "case": "QA_INVENTORY_CATALOG_20261219_43",
+  "result": "PASS_AUTHENTICATED_TEST_CATALOG_WITH_READONLY_RECONCILIATION",
+  "candidate_sha": "4843f29fdd69a2b70340a0b6f5f4af68873275c0",
+  "profile": "OWNER A confirmed by normal authenticated application profile response",
+  "business_sends": {
+    "create": 1,
+    "edit": 1,
+    "archive": 1,
+    "client_audit": 3
+  },
+  "new_fixture": {
+    "id": "7167b6e8-c839-4022-8003-6c5df80bb6df",
+    "sku": "QA43-CATALOG",
+    "name": "QA_INVENTORY_CATALOG_20261219_43_EDITED",
+    "unit": "Liters",
+    "notes": "QA_INVENTORY_CATALOG_20261219_43_EDITED",
+    "active": false,
+    "max_qty": 3.456,
+    "min_qty": 0.123,
+    "category": "Açaí",
+    "created_at": "2026-12-19T22:17:10.244237+00:00",
+    "expires_at": null,
+    "updated_at": "2026-12-19T22:17:15.356+00:00",
+    "business_id": "d627563b-2ce4-491d-8cf6-141ef28d0f63",
+    "supplier_id": null
+  },
+  "stock": [
+    {
+      "id": "9ea33cab-2eb6-4154-9021-5c27d6b45934",
+      "qty": 0,
+      "created_at": "2026-12-19T22:17:10.244237+00:00",
+      "updated_at": "2026-12-19T22:17:10.244237+00:00",
+      "location_id": "a3e4b2ed-eb00-4963-afd0-38c256aff87d",
+      "avg_cost_per_unit": 0,
+      "inventory_item_id": "7167b6e8-c839-4022-8003-6c5df80bb6df",
+      "last_purchase_cost": null,
+      "last_purchase_date": null
+    }
+  ],
+  "stock_movements": 0,
+  "waste": 0,
+  "existing_records_preserved": {
+    "items": {
+      "md5": "72be58d76a8f6f5c24750becd365ab15",
+      "rows": 5
+    },
+    "stock": {
+      "md5": "f31ea02956831cc53ad49e5218e0088a",
+      "rows": 9
+    },
+    "movements": {
+      "md5": "cfc81d0819be5cc61a4547d0d23dd0a8",
+      "rows": 340
+    },
+    "waste": {
+      "md5": "8ffa8783b2ea3c573bc5a45fcaa10d0b",
+      "rows": 27
+    }
+  },
+  "ui_confirmed": [
+    "create submitted once through actual TEST form",
+    "metadata read after full reload",
+    "unit disabled and stock-quantity fields absent during editing",
+    "edited metadata read after full reload",
+    "archive PATCH returned the same owned item with active=false; archived tab clicked; both final DOM matches contained its name"
+  ],
+  "final_selector_limit": "Final getByText was ambiguous between reorder recommendation and archived item row. All three business writes had returned matching receipts before this read-only assertion. No business operation was retried. Archive state independently confirmed by database read.",
+  "next_fix": "Exclude archived items from reorder/expiry recommendations; validate this display change without rerunning business writes.",
+  "runtime_stopped": true,
+  "production_requests": 0,
+  "historical_tests_repeated": 0,
+  "credentials_recorded": false,
+  "audit_count": 4
+}
