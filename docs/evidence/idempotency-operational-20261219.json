@@ -1,0 +1,72 @@
+{
+  "case": "QA_IDEMPOTENCY_20261219_42",
+  "candidate_sha": "2381dd882ff20b619c7f61ebba673fdeafb46bdd",
+  "result": "PASS_AUTHENTICATED_TEST_FAULT_INJECTION",
+  "expense": {
+    "id": "cdbb52fe-9e95-4f0a-910a-501b037e65b1",
+    "keys": 1,
+    "amount": 0.01,
+    "status": "reversed",
+    "cash_net": 0,
+    "cash_rows": 2,
+    "tagged_count": 1
+  },
+  "purchase": {
+    "id": "93bb0cbc-c92f-4195-84c6-d711a7d56beb",
+    "keys": 1,
+    "lines": 1,
+    "status": "Cancelled",
+    "payments": 0,
+    "po_number": 1144,
+    "received_qty": 0,
+    "tagged_count": 1,
+    "stock_transactions": 0
+  },
+  "full_reload_and_immutable_recovery_confirmed": {
+    "expense": true,
+    "purchase": true
+  },
+  "initial_committed_responses_intentionally_dropped": 2,
+  "create_dispatches": 4,
+  "owned_cleanup_dispatches": 2,
+  "existing_records_snapshot_preserved": [
+    {
+      "section": "expenses_existing",
+      "rows": 14,
+      "rows_md5": "015ad428c2519f622bbb3f8cb581d84f"
+    },
+    {
+      "section": "inventory_stock",
+      "rows": 9,
+      "rows_md5": "f31ea02956831cc53ad49e5218e0088a"
+    },
+    {
+      "section": "inventory_transactions",
+      "rows": 340,
+      "rows_md5": "cfc81d0819be5cc61a4547d0d23dd0a8"
+    },
+    {
+      "section": "purchase_orders_existing",
+      "rows": 143,
+      "rows_md5": "d734b691671a2df964a3226e8615eecc"
+    },
+    {
+      "section": "waste_transactions",
+      "rows": 27,
+      "rows_md5": "8ffa8783b2ea3c573bc5a45fcaa10d0b"
+    }
+  ],
+  "real_payments": 0,
+  "production_business_operations": 0,
+  "historical_accepted_suites_reexecuted": 0,
+  "notes": [
+    "Controller auth proof was repaired using the existing application HTTP client and an official GET Auth user request; no password/token values were read.",
+    "Read-only staff administration requests were blocked by the narrow local harness, causing one unrelated data-load warning. The expense/purchase records and recovery flows were verified independently.",
+    "Local identity/pending proof instrumentation and dev dependency scan configuration must be restored before commit."
+  ],
+  "pending_creation_journals_cleared_in_actual_browser": true,
+  "owned_test_runtime_stopped": true,
+  "owned_test_port_closed": true,
+  "runtime_instrumentation_removed": true,
+  "candidate_source_unchanged": true
+}

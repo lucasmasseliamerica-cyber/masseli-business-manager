@@ -1,0 +1,36 @@
+{
+  "result": "PASS",
+  "new_production_base_compatibility_checks": [
+    {
+      "name": "Additive migration compiles against the captured production expense and purchase base functions",
+      "status": "PASS"
+    },
+    {
+      "name": "Both deployed wrapper bodies exactly match accepted TEST definitions",
+      "status": "PASS"
+    },
+    {
+      "name": "Production expense base plus new request key returns one expense, cash row and audit after replay",
+      "status": "PASS"
+    },
+    {
+      "name": "Reusing an expense key with changed amount is rejected without changing the original ledger",
+      "status": "PASS"
+    },
+    {
+      "name": "Validation failure rolls back the new key and all business effects together",
+      "status": "PASS"
+    },
+    {
+      "name": "Concurrent purchase requests with the production base serialize to one order, one line and one number",
+      "status": "PASS"
+    },
+    {
+      "name": "Request payload tables remain private with RLS while only authenticated/service roles execute wrappers",
+      "status": "PASS"
+    }
+  ],
+  "production_connections": 0,
+  "real_business_writes": 0,
+  "accepted_historical_suites_reexecuted": 0
+}
