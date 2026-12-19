@@ -1,0 +1,126 @@
+{
+  "case": "QA_IDEMPOTENCY_20261219_42",
+  "migration": {
+    "version": "20261219004225",
+    "name": "expense_purchase_idempotency"
+  },
+  "production_functions": [
+    {
+      "proname": "fn_create_expense_idempotent",
+      "definition_md5": "b5f8bbfecc38ee9468c1f8d2b32f5d59",
+      "normalized_md5": "b5f8bbfecc38ee9468c1f8d2b32f5d59",
+      "prosecdef": true,
+      "provolatile": "v",
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "proacl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "service_execute": true
+    },
+    {
+      "proname": "fn_create_purchase_order_idempotent",
+      "definition_md5": "11a6e03742b33a4d45fe73576c2b7074",
+      "normalized_md5": "11a6e03742b33a4d45fe73576c2b7074",
+      "prosecdef": true,
+      "provolatile": "v",
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "proacl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "service_execute": true
+    }
+  ],
+  "test_functions": [
+    {
+      "proname": "fn_create_expense_idempotent",
+      "definition_md5": "bf12d99e4c16a2b26e3375cc2a3b7524",
+      "normalized_md5": "b5f8bbfecc38ee9468c1f8d2b32f5d59",
+      "prosecdef": true,
+      "provolatile": "v",
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "proacl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "service_execute": true
+    },
+    {
+      "proname": "fn_create_purchase_order_idempotent",
+      "definition_md5": "466e9fe91107e02116a4a5cac6845450",
+      "normalized_md5": "11a6e03742b33a4d45fe73576c2b7074",
+      "prosecdef": true,
+      "provolatile": "v",
+      "proconfig": [
+        "search_path=\"\""
+      ],
+      "proacl": "{postgres=X/postgres,service_role=X/postgres,authenticated=X/postgres}",
+      "anon_execute": false,
+      "authenticated_execute": true,
+      "service_execute": true
+    }
+  ],
+  "key_table_permissions": [
+    {
+      "relname": "expense_request_keys",
+      "relrowsecurity": true,
+      "relacl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
+      "anon_select": false,
+      "authenticated_select": false,
+      "authenticated_insert": false,
+      "authenticated_update": false,
+      "authenticated_delete": false,
+      "constraints": [
+        "FOREIGN KEY (business_id) REFERENCES businesses(id)",
+        "FOREIGN KEY (expense_id) REFERENCES expenses(id)",
+        "PRIMARY KEY (business_id, request_id)"
+      ]
+    },
+    {
+      "relname": "purchase_order_request_keys",
+      "relrowsecurity": true,
+      "relacl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres}",
+      "anon_select": false,
+      "authenticated_select": false,
+      "authenticated_insert": false,
+      "authenticated_update": false,
+      "authenticated_delete": false,
+      "constraints": [
+        "FOREIGN KEY (business_id) REFERENCES businesses(id)",
+        "PRIMARY KEY (business_id, request_id)",
+        "FOREIGN KEY (purchase_order_id) REFERENCES purchase_orders(id)"
+      ]
+    }
+  ],
+  "wrapper_parity": "Exact definitions after CRLF/LF normalization by Git; no semantic changes",
+  "base_functions_preserved": true,
+  "production_flags": [
+    {
+      "key": "VITE_EXPENSE_IDEMPOTENCY_ENABLED",
+      "value": "true",
+      "target": [
+        "production"
+      ]
+    },
+    {
+      "key": "VITE_PURCHASE_IDEMPOTENCY_ENABLED",
+      "value": "true",
+      "target": [
+        "production"
+      ]
+    }
+  ],
+  "new_test_acceptance": "PASS_AUTHENTICATED_TEST_FAULT_INJECTION",
+  "production_business_transactions": 0,
+  "security_advisors": {
+    "private_rls_tables_without_policies": 10,
+    "authenticated_definer_functions": 43,
+    "preexisting_leaked_password_protection_warning": 1,
+    "note": "Two new no-policy RLS key tables intentionally deny all client table access; two new authenticated wrappers enforce auth.uid, company, permission and immutable payload checks."
+  },
+  "ui_deployment": "PENDING_PR10_MERGE"
+}
