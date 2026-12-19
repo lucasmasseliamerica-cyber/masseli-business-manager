@@ -1,3 +1,6 @@
+import { creationScope, loadPendingCreation, performCreation, creationArgs, isCreationRpc, sendCreationRpc } from "./creationRequests.js";
+const EXPENSE_IDEMPOTENCY_ENABLED = import.meta.env.VITE_EXPENSE_IDEMPOTENCY_ENABLED === "true";
+const PURCHASE_IDEMPOTENCY_ENABLED = import.meta.env.VITE_PURCHASE_IDEMPOTENCY_ENABLED === "true";
 import { prepareTerminalRefundReceipt } from './terminalRefundReceipt.mjs';
 import { createRefundController } from './terminalRefundClient.mjs';
 import { SalesPosShell, SalesPosWorkspace } from "./components/sales/SalesPosShell.jsx";
@@ -2298,6 +2301,12 @@ const supabaseRest = {
   // Provided for completeness (the eventual InventoryService cutover will need this), not called
   // by any live write path yet — that rerouting is explicitly deferred, see Finding F.
   async rpc(fnName, args = {}) {
+    if (isCreationRpc(fnName)) return sendCreationRpc(fnName, args, {
+      send: () => supabaseFetch("/rest/v1/rpc/" + fnName, { method: "POST", body: JSON.stringify(args) }),
+      uncertain: _unconfirmedRpcWrite,
+      onUnknown: (request) => { _unconfirmedRpcWrite = request; },
+      onConfirmed: (signature) => { if (_unconfirmedRpcWrite?.signature === signature) _unconfirmedRpcWrite = null; },
+    });
     const harmless = ["current_business_id", "user_can", "fn_user_controls_employee", "fn_write_audit", "fn_reconcile_business_alerts"].includes(fnName);
     if (_unconfirmedRpcWrite && !harmless) { const error = new Error("A previous operation could not be confirmed. Refresh and check the history before making another change."); error.commitUncertain = true; throw error; }
     let res;
@@ -3208,11 +3217,13 @@ function useSupabaseExpenses(businessId, reloadCashFlow, reportLoadError, clearL
     return mapped;
   }, [businessId, clearLoadError]);
   useEffect(() => { reload().catch((e) => { console.error("Supabase expenses load failed", e); reportLoadError?.("expenses", "initial", e.message); }); }, [reload, reportLoadError]);
-  const ops = useMemo(() => ({ remote: true, reload,
+  const ops = useMemo(() => ({ remote: true, businessId, idempotent: EXPENSE_IDEMPOTENCY_ENABLED, reload,
     async create(x) {
       // fn_create_expense itself is NOT wrapped here — a failure there must keep throwing
       // normally, so the caller's existing "create failed" handling is unchanged.
-      const row = await supabaseRest.rpc("fn_create_expense", {
+      const row = EXPENSE_IDEMPOTENCY_ENABLED
+        ? await supabaseRest.rpc("fn_create_expense_idempotent", creationArgs("expense", businessId, x))
+        : await supabaseRest.rpc("fn_create_expense", {
         p_business_id: businessId, p_location_id: x.locationId, p_expense_date: x.date,
         p_category: x.category, p_vendor: x.vendor || null, p_amount: Number(x.amount),
         p_payment_method: x.paymentMethod || null, p_recurring: !!x.recurring, p_notes: x.description || null,
@@ -3304,11 +3315,13 @@ function useSupabasePurchases(businessId, reloadInventory, reloadCashFlow, repor
     const jobs=[reload()]; if (inventory && reloadInventory) jobs.push(reloadInventory()); if (cash && reloadCashFlow) jobs.push(reloadCashFlow());
     await Promise.all(jobs);
   }, [reload, reloadInventory, reloadCashFlow]);
-  const ops = useMemo(() => ({ remote: true, reload,
+  const ops = useMemo(() => ({ remote: true, businessId, idempotent: PURCHASE_IDEMPOTENCY_ENABLED, reload,
     async create(x) {
       // fn_create_purchase_order itself is NOT wrapped here — a failure there must keep throwing
       // normally, so the caller's existing "create failed" handling is unchanged.
-      const row = await supabaseRest.rpc("fn_create_purchase_order", {
+      const row = PURCHASE_IDEMPOTENCY_ENABLED
+        ? await supabaseRest.rpc("fn_create_purchase_order_idempotent", creationArgs("purchase", businessId, x))
+        : await supabaseRest.rpc("fn_create_purchase_order", {
         p_business_id: businessId, p_supplier_id: x.supplierId, p_location_id: x.locationId,
         p_order_date: x.orderDate, p_expected_date: x.expectedDate || null, p_status: x.status,
         p_payment_method: x.paymentMethod || null, p_notes: x.notes || null,
@@ -7054,6 +7067,37 @@ function PurchasesView({ dark, inventory, setInventory, suppliers, purchaseOrder
   );
 }
 
+function useCreationRecovery(kind, ops, currentUser) {
+  const [state, setState] = useState(() => {
+    if (!ops?.remote || !ops?.idempotent) return { scope: null, record: null, error: "" };
+    try { const scope = creationScope(kind, ops.businessId, currentUser?.id); return { scope, ...loadPendingCreation(scope) }; }
+    catch (e) { return { scope: null, record: null, error: e.message }; }
+  });
+  const inFlight = useRef(null);
+  const create = (fields) => {
+    if (inFlight.current) return inFlight.current;
+    const job = async () => {
+      try {
+        if (!ops?.idempotent) return await ops.create(fields);
+        if (!state.scope || state.scope.businessId !== ops.businessId || state.scope.actorId !== currentUser?.id) throw new Error("The account for this request could not be confirmed.");
+        return await performCreation(state.scope, fields, x => ops.create(x), { newId: newDbId, onState: next => setState(previous => ({ ...previous, ...next })) });
+      } finally { inFlight.current = null; }
+    };
+    inFlight.current = Promise.resolve().then(job);
+    return inFlight.current;
+  };
+  return { recovery: state, createProtected: create };
+}
+function CreationRecoveryModal({ dark, kind, recovery, error, submitting, onRetry, onClose }) {
+  const { translateUI } = useLanguage();
+  return <Modal title={translateUI("Saved request awaiting confirmation")} onClose={onClose} dark={dark}>
+    <p className="text-sm mb-4">{translateUI("Confirm this saved request before starting another one. Its original details will be preserved.")}</p>
+    {recovery.record && <p className="font-bold mb-4">{translateUI(kind === "expense" ? "Expense" : "Purchase order")}{kind === "expense" ? " · " + fmtMoney(Number(recovery.record.fields.amount)) : ""}</p>}
+    {(error || recovery.error) && <div role="alert" className="text-sm mb-4">{translateUI(error || recovery.error)}</div>}
+    {recovery.record && <PrimaryButton full disabled={submitting} onClick={onRetry}>{translateUI(submitting ? "Checking…" : "Check saved request")}</PrimaryButton>}
+  </Modal>;
+}
+
 function NewPurchaseModal({ dark, onClose, inventory, suppliers, purchaseOrders, persistPO, purchaseOps, locations, currentUser, can, auditLog, setAuditLog, showToast, prefill }) {
   const { translateUI, language } = useLanguage();
   const availablePaymentMethods = useMemo(() => paymentMethodsForLanguage(["Net Terms", "Cash", "Credit Card", "Debit Card", "Zelle", "COD", "Other"], language), [language]);
@@ -7070,6 +7114,14 @@ function NewPurchaseModal({ dark, onClose, inventory, suppliers, purchaseOrders,
   );
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const { recovery, createProtected } = useCreationRecovery("purchase", purchaseOps, currentUser);
+  const saveRemote = async (fields) => {
+    if (!can("managePurchases")) { setError("You don\'t have permission to create purchase orders."); return; }
+    setSubmitting(true); setError("");
+    try { await createProtected(fields); showToast("Purchase order confirmed."); onClose(); }
+    catch (e) { if (e?.rpcSucceeded) { showToast(e.message, "good"); onClose(); } else setError(e?.message || "Could not create this purchase order."); }
+    finally { setSubmitting(false); }
+  };
   useEffect(() => { if (!submitting && !availablePaymentMethods.includes(paymentMethod)) setPaymentMethod(availablePaymentMethods[0] || "Other"); }, [availablePaymentMethods, paymentMethod, submitting]);
 
   const addItem = () => setItems([...items, { itemId: inventory[0]?.id || "", qty: 1, unitCost: inventory[0]?.costPerUnit || 0 }]);
@@ -7093,20 +7145,9 @@ function NewPurchaseModal({ dark, onClose, inventory, suppliers, purchaseOrders,
     setSubmitting(true);
     try {
       if (purchaseOps?.remote) {
-        try {
-          await purchaseOps.create({ supplierId, locationId, orderDate, expectedDate, status, paymentMethod, notes,
-            discount: Number(discount) || 0, tax: Number(tax) || 0,
-            items: lineData.map((l) => ({ itemId: l.itemId, qty: Number(l.qty), unit: l.item.unit, unitCost: round2(Number(l.unitCost)) })) });
-          showToast(`Purchase order created · ${fmtMoney(grandTotal)}`);
-          onClose();
-        } catch (e) {
-          // rpcSucceeded (set by useSupabasePurchases.create) means fn_create_purchase_order
-          // itself already committed — a real purchase order now exists. This must never be
-          // shown as "create failed", or the user could be misled into creating a duplicate
-          // purchase order for the same items.
-          if (e?.rpcSucceeded) { showToast(e.message, "good"); onClose(); }
-          else { setError(e?.message || "Could not create this purchase order."); }
-        }
+        await saveRemote({ supplierId, locationId, orderDate, expectedDate, status, paymentMethod, notes,
+          discount: Number(discount) || 0, tax: Number(tax) || 0,
+          items: lineData.map(l => ({ itemId: l.itemId, qty: Number(l.qty), unit: l.item.unit, unitCost: round2(Number(l.unitCost)) })) });
         return;
       }
       const poNumber = `PO-${1000 + purchaseOrders.length + 1}`;
@@ -7124,6 +7165,7 @@ function NewPurchaseModal({ dark, onClose, inventory, suppliers, purchaseOrders,
     }
   };
 
+  if (purchaseOps?.idempotent && (recovery.record || recovery.error)) return <CreationRecoveryModal dark={dark} kind="purchase" recovery={recovery} error={error} submitting={submitting} onRetry={() => saveRemote(null)} onClose={onClose} />;
   return (
     <Modal title={translateUI("New Purchase Order")} onClose={onClose} dark={dark} wide>
       <div className="grid grid-cols-2 gap-3">
@@ -8119,6 +8161,16 @@ function ExpenseModal({ dark, onClose, expenses, setExpenses, expenseOps, cashTx
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [uncertain, setUncertain] = useState(false);
+  const { recovery, createProtected } = useCreationRecovery("expense", expenseOps, currentUser);
+  const saveRemote = async (fields) => {
+    if (!can("manageExpenses")) { setError("You don\'t have permission to add expenses."); return; }
+    setSubmitting(true); setError("");
+    try { await createProtected(fields); showToast("Expense confirmed."); onClose(); }
+    catch (e) {
+      if (e?.rpcSucceeded) { showToast(e.message, "good"); onClose(); }
+      else { if (!expenseOps?.idempotent) setUncertain(!!e?.commitUncertain); setError(e?.message || "Could not save this expense."); }
+    } finally { setSubmitting(false); }
+  };
   useEffect(() => { if (!submitting && !uncertain && !availablePaymentMethods.includes(paymentMethod)) setPaymentMethod(availablePaymentMethods[0] || "Other"); }, [availablePaymentMethods, paymentMethod, submitting, uncertain]);
 
   const submit = async () => {
@@ -8131,16 +8183,7 @@ function ExpenseModal({ dark, onClose, expenses, setExpenses, expenseOps, cashTx
       const loc = (locations || []).find((l) => l.id === locationId);
       if (expenseOps?.remote) {
         if (!locationId) { setError("Select a location."); return; }
-        try {
-          await expenseOps.create({ amount: round2(amt), date, category, vendor, paymentMethod, locationId, recurring, description });
-          showToast(`Expense added: ${fmtMoney(amt)}`); onClose();
-        } catch (e) {
-          // rpcSucceeded (set by useSupabaseExpenses.ops.create) means fn_create_expense itself
-          // already committed — a real expense now exists. This must never be shown as "create
-          // failed", or the user could be misled into adding a duplicate expense.
-          if (e?.rpcSucceeded) { showToast(e.message, "good"); onClose(); }
-          else { setUncertain(!!e?.commitUncertain); setError(e?.message || "Could not save this expense."); }
-        }
+        await saveRemote({ amount: round2(amt), date, category, vendor, paymentMethod, locationId, recurring, description });
         return;
       }
       const exp = { id: uid("exp"), amount: round2(amt), date: parseLocalDate(date).toISOString(), category, vendor, paymentMethod, locationId, location: loc?.name || "", recurring, description, status: "completed", createdBy: currentUser?.id };
@@ -8154,6 +8197,7 @@ function ExpenseModal({ dark, onClose, expenses, setExpenses, expenseOps, cashTx
     }
   };
 
+  if (expenseOps?.idempotent && (recovery.record || recovery.error)) return <CreationRecoveryModal dark={dark} kind="expense" recovery={recovery} error={error} submitting={submitting} onRetry={() => saveRemote(null)} onClose={onClose} />;
   return (
     <Modal title={translateUI("Add Expense")} onClose={onClose} dark={dark}>
       <Field dark={dark} label={translateUI("Amount ($)")}><Input dark={dark} type="number" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>

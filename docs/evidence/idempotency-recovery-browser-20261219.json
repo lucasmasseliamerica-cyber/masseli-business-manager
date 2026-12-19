@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "new_browser_checks": [
+    "expense: actual modal switches to immutable recovery after committed response is lost",
+    "expense: closing and full reload preserve the pending request without an automatic write",
+    "expense: actual hook retries identical key/payload, refreshes data and clears journal after one effect",
+    "purchase: actual modal switches to immutable recovery after committed response is lost",
+    "purchase: closing and full reload preserve the pending request without an automatic write",
+    "purchase: actual hook retries identical key/payload, refreshes data and clears journal after one effect"
+  ],
+  "existing_functions_preserved": 189,
+  "simulated_creates": 2,
+  "new_create_requests": 4,
+  "production_connections": 0,
+  "external_network_requests": 0,
+  "accepted_historical_suites_reexecuted": 0
+}

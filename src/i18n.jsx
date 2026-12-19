@@ -1,6 +1,23 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 export const LANGUAGE_STORAGE_KEY = "nexalvo.ui.language.v1";
 export const PORTUGUESE = {
+  "Saved request awaiting confirmation": "Pedido salvo aguardando confirmação",
+  "Confirm this saved request before starting another one. Its original details will be preserved.": "Confira este pedido salvo antes de iniciar outro. Os dados originais serão preservados.",
+  "Check saved request": "Conferir pedido salvo",
+  "Expense confirmed.": "Despesa confirmada.",
+  "Purchase order confirmed.": "Pedido de compra confirmado.",
+  "Purchase order": "Pedido de compra",
+  "This saved request still needs confirmation. Check it before starting another one.": "Este pedido salvo ainda precisa de confirmação. Confira-o antes de iniciar outro.",
+  "The saved request could not be read. Keep this browser data and check the history before continuing.": "Não foi possível ler o pedido salvo. Preserve os dados deste navegador e confira o histórico antes de continuar.",
+  "The account for this request could not be confirmed.": "Não foi possível confirmar a conta deste pedido.",
+  "This browser cannot safely protect this request. Use an updated browser.": "Este navegador não pode proteger o pedido com segurança. Use um navegador atualizado.",
+  "This browser cannot save the request safely. No request was sent.": "O navegador não conseguiu salvar o pedido com segurança. Nenhum pedido foi enviado.",
+  "The request could not be protected. No request was sent.": "Não foi possível proteger o pedido. Nenhum pedido foi enviado.",
+  "The result is not confirmed. Check this saved request; it will keep the same details.": "O resultado não foi confirmado. Confira este pedido salvo; os dados serão mantidos.",
+  "The server rejected this request. Review the details before continuing.": "O servidor recusou este pedido. Revise os dados antes de continuar.",
+  "There is no saved request to confirm.": "Não há pedido salvo para confirmar.",
+  "The request was saved, but its local confirmation could not be cleared. Check the saved request before starting another one.": "O pedido foi salvo, mas a confirmação local não pôde ser encerrada. Confira o pedido salvo antes de iniciar outro.",
+  "The saved request contains invalid values.": "O pedido salvo contém valores inválidos.",
   "The protected collection could not be confirmed. Refresh before continuing.": "Não foi possível confirmar a leitura protegida. Atualize antes de continuar.",
   "Check loyalty reversal": "Conferir reversão de pontos",
   "Another active product already uses this name.": "Outro produto ativo já usa este nome.",

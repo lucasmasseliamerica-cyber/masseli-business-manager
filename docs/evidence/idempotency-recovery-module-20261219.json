@@ -1,0 +1,77 @@
+{
+  "case": "QA_IDEMPOTENCY_20261219_42",
+  "result": "PASS",
+  "new_checks": [
+    {
+      "name": "expense: lost acknowledgement survives page state reset and confirms same request without a second effect",
+      "status": "PASS"
+    },
+    {
+      "name": "purchase: lost acknowledgement survives page state reset and confirms same request without a second effect",
+      "status": "PASS"
+    },
+    {
+      "name": "502: uncertain response retains exact pending request and recovery deduplicates",
+      "status": "PASS"
+    },
+    {
+      "name": "truncated: uncertain response retains exact pending request and recovery deduplicates",
+      "status": "PASS"
+    },
+    {
+      "name": "wrong-tenant: uncertain response retains exact pending request and recovery deduplicates",
+      "status": "PASS"
+    },
+    {
+      "name": "Changed fields cannot overwrite or dispatch an uncertain saved request",
+      "status": "PASS"
+    },
+    {
+      "name": "Unrelated uncertain operation is never bypassed or cleared",
+      "status": "PASS"
+    },
+    {
+      "name": "First definitive rejection clears only the unsaved request and permits corrected input",
+      "status": "PASS"
+    },
+    {
+      "name": "A denial after reload cannot discard an earlier unknown commit",
+      "status": "PASS"
+    },
+    {
+      "name": "Storage failure aborts before dispatch",
+      "status": "PASS"
+    },
+    {
+      "name": "Unconfirmed persistence aborts before dispatch",
+      "status": "PASS"
+    },
+    {
+      "name": "Corrupt local journal fails closed without sending",
+      "status": "PASS"
+    },
+    {
+      "name": "Local cleanup failure is reported as saved and recovery still uses the original key",
+      "status": "PASS"
+    },
+    {
+      "name": "Confirmed database write with failed UI refresh cannot remain a create failure",
+      "status": "PASS"
+    },
+    {
+      "name": "Serialized concurrent recovery uses one durable key after a lost response",
+      "status": "PASS"
+    },
+    {
+      "name": "Pending requests are isolated by company, signed-in actor and operation kind",
+      "status": "PASS"
+    },
+    {
+      "name": "Invalid request IDs and non-finite durable payloads are rejected locally",
+      "status": "PASS"
+    }
+  ],
+  "historical_accepted_suites_reexecuted": 0,
+  "production_connections": 0,
+  "real_transactions": 0
+}
