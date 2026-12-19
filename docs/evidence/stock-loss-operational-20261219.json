@@ -1,0 +1,155 @@
+{
+  "case": "QA_STOCK_LOSS_20261219_44",
+  "result": "PASS_AUTHENTICATED_TEST_LOSS_RECONCILED",
+  "candidate_sha": "de3d0d83a4ccf386942a0f0debb2e588826766dc",
+  "actor": "OWNER A verified by the actual authenticated application profile response",
+  "requests": {
+    "create": 1,
+    "waste": 1,
+    "archive": 1,
+    "client_audit": 3
+  },
+  "fixture": {
+    "id": "df7e3218-2581-479e-8f13-085386e91061",
+    "sku": "QA44-LOSS",
+    "name": "QA_STOCK_LOSS_20261219_44",
+    "unit": "Liters",
+    "notes": "QA_STOCK_LOSS_20261219_44_INITIAL",
+    "active": false,
+    "max_qty": 0,
+    "min_qty": 0,
+    "category": "Açaí",
+    "created_at": "2026-12-19T22:50:41.146184+00:00",
+    "expires_at": null,
+    "updated_at": "2026-12-19T22:50:47.136+00:00",
+    "business_id": "d627563b-2ce4-491d-8cf6-141ef28d0f63",
+    "supplier_id": null
+  },
+  "stock": [
+    {
+      "id": "a1424339-39ce-4e16-bfd6-36215408f007",
+      "qty": 0,
+      "created_at": "2026-12-19T22:50:41.146184+00:00",
+      "updated_at": "2026-12-19T22:50:44.104174+00:00",
+      "location_id": "a3e4b2ed-eb00-4963-afd0-38c256aff87d",
+      "avg_cost_per_unit": 0.1,
+      "inventory_item_id": "df7e3218-2581-479e-8f13-085386e91061",
+      "last_purchase_cost": 0.1,
+      "last_purchase_date": "2026-12-19T22:50:41.146184+00:00"
+    }
+  ],
+  "waste": [
+    {
+      "id": "524fd1f6-e03e-4b43-b806-b51ddbc98ad4",
+      "qty": 0.123,
+      "cost": 0.01,
+      "unit": "Liters",
+      "notes": "QA_STOCK_LOSS_20261219_44_LOSS",
+      "reason": "Expired",
+      "created_at": "2026-12-19T22:50:44.104174+00:00",
+      "created_by": "f37e9907-47c4-48bf-94b7-9a6fa5de1f88",
+      "business_id": "d627563b-2ce4-491d-8cf6-141ef28d0f63",
+      "location_id": "a3e4b2ed-eb00-4963-afd0-38c256aff87d",
+      "inventory_item_id": "df7e3218-2581-479e-8f13-085386e91061",
+      "inventory_transaction_id": "86be420a-e90c-4c30-a399-c88593c03361"
+    }
+  ],
+  "movements": [
+    {
+      "id": "1302c592-34a9-4c7a-864e-2c8046cbd056",
+      "note": "Opening balance recorded when item was created",
+      "type": "INITIAL_STOCK",
+      "unit": "Liters",
+      "sale_id": null,
+      "unit_cost": 0.1,
+      "created_at": "2026-12-19T22:50:41.146184+00:00",
+      "created_by": "f37e9907-47c4-48bf-94b7-9a6fa5de1f88",
+      "qty_change": 0.123,
+      "total_cost": 0.01,
+      "business_id": "d627563b-2ce4-491d-8cf6-141ef28d0f63",
+      "location_id": "a3e4b2ed-eb00-4963-afd0-38c256aff87d",
+      "new_avg_cost": 0.1,
+      "prev_avg_cost": 0,
+      "inventory_item_id": "df7e3218-2581-479e-8f13-085386e91061",
+      "purchase_order_id": null,
+      "related_transaction_id": null
+    },
+    {
+      "id": "86be420a-e90c-4c30-a399-c88593c03361",
+      "note": "Reason: Expired",
+      "type": "WASTE",
+      "unit": "Liters",
+      "sale_id": null,
+      "unit_cost": 0.1,
+      "created_at": "2026-12-19T22:50:44.104174+00:00",
+      "created_by": "f37e9907-47c4-48bf-94b7-9a6fa5de1f88",
+      "qty_change": -0.123,
+      "total_cost": -0.01,
+      "business_id": "d627563b-2ce4-491d-8cf6-141ef28d0f63",
+      "location_id": "a3e4b2ed-eb00-4963-afd0-38c256aff87d",
+      "new_avg_cost": 0.1,
+      "prev_avg_cost": 0.1,
+      "inventory_item_id": "df7e3218-2581-479e-8f13-085386e91061",
+      "purchase_order_id": null,
+      "related_transaction_id": null
+    }
+  ],
+  "audits": [
+    {
+      "action": "Inventory Item Created",
+      "details": "QA_STOCK_LOSS_20261219_44 - starting qty 0.123"
+    },
+    {
+      "action": "Client: Inventory Item Created",
+      "details": "QA_STOCK_LOSS_20261219_44"
+    },
+    {
+      "action": "Client: Waste Recorded",
+      "details": "QA_STOCK_LOSS_20261219_44 -0.123 Liters · Expired"
+    },
+    {
+      "action": "Client: Inventory Item Updated",
+      "details": "QA_STOCK_LOSS_20261219_44"
+    }
+  ],
+  "old_records_preserved": {
+    "items": {
+      "md5": "6ca13441de110ade15e3d8e744e8cc75",
+      "rows": 6
+    },
+    "stock": {
+      "md5": "a78dc873dfbd888e9727349e160f11d9",
+      "rows": 10
+    },
+    "movements": {
+      "md5": "cfc81d0819be5cc61a4547d0d23dd0a8",
+      "rows": 340
+    },
+    "waste": {
+      "md5": "8ffa8783b2ea3c573bc5a45fcaa10d0b",
+      "rows": 27
+    }
+  },
+  "ui_acceptance": [
+    "initial thousandth stock verified after reload",
+    "one full waste at .123 Liters / USD.01 confirmed",
+    "after full reload history showed opening +.123 and one Waste -.123 with USD.01 cost",
+    "owned item archived at zero stock"
+  ],
+  "photo_warning": {
+    "cause": "The narrow local dispatcher classified POST /storage/v1/object/sign/nexalvo-product-images as an out-of-scope write; this is the application's read-only photo authorization call.",
+    "stored_references": 1,
+    "existing_storage_objects": 1,
+    "missing_objects": 0,
+    "application_photo_code_changed": false,
+    "correction": "New tested QA-only classifier admits only referenced own-company paths, known project/bucket and bounded expiry before business-write checks in future test dispatchers.",
+    "consumed_driver_rerun": false,
+    "photography_journey_retested": false,
+    "live_authenticated_photo_refresh_retested": false
+  },
+  "runtime_stopped": true,
+  "credentials_recorded": false,
+  "production_operations": 0,
+  "historical_c1_c2_cycles_repeated": 0,
+  "sql_changes": 0
+}
