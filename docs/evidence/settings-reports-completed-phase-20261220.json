@@ -1,0 +1,14 @@
+{
+  "result": "PASS",
+  "scope": "Settings/report integration phase completed before the later PDF-only failure",
+  "supporting_native_process": 16860,
+  "observed_later_failure": "Receipt text must not overflow the 72mm printable area",
+  "checks": [
+    "actual settings form and persistence reject an invalid tax before any synthetic write",
+    "actual settings hook reload retains timezone/currency and activates the business date while browser timezone differs",
+    "actual report display and CSV agree on tax-excluded net sales, including a legacy subtotal row after a business-timezone change",
+    "actual report component hides money panels and financial exports for a profile without financial permission"
+  ],
+  "source_excluding_print_document_sha256": "d777b68d690376e1d749d92280beddd43650d55c5d4768d2dc69ef62a341b290",
+  "real_business_writes": 0
+}

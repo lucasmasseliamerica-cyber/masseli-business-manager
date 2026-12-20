@@ -1,0 +1,28 @@
+{
+  "result": "PASS",
+  "new_integration_checks": [
+    "actual settings form and persistence reject an invalid tax before any synthetic write",
+    "actual settings hook reload retains timezone/currency and activates the business date while browser timezone differs",
+    "actual report display and CSV agree on tax-excluded net sales, including a legacy subtotal row after a business-timezone change",
+    "actual report component hides money panels and financial exports for a profile without financial permission",
+    "actual 80mm customer receipts in PT/EN produce PDFs with reversed status and no horizontal clipping",
+    "payment receipt does not falsely claim approval after reversal and kitchen notes stay escaped"
+  ],
+  "pdfs": [
+    {
+      "file": "DEMO48-receipt-en.pdf",
+      "bytes": 48036,
+      "example_only": true
+    },
+    {
+      "file": "DEMO48-receipt-pt.pdf",
+      "bytes": 47434,
+      "example_only": true
+    }
+  ],
+  "external_requests": 0,
+  "real_settings_writes": 0,
+  "real_sales_or_charges": 0,
+  "accepted_suites_reexecuted": 0,
+  "resumed_only_remaining_pdf_checks": true
+}
