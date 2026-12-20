@@ -1,3 +1,4 @@
+import{appLocalApiImports}from"./app-api-imports.mjs";import{mockHistoryPage}from"./mock-history-page.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
@@ -15,10 +16,11 @@ function get(name){const n=ast.program.body.find(n=>n.id?.name===name||n.declara
 const iconImport=ast.program.body.filter(n=>n.type==="ImportDeclaration"&&n.source.value==="lucide-react").map(n=>source.slice(n.start,n.end)).join("\n");
 const biz="11111111-1111-4111-8111-111111111111",item="22222222-2222-4222-8222-222222222222",from="33333333-3333-4333-8333-333333333333",to="55555555-5555-4555-8555-555555555555",actor="44444444-4444-4444-8444-444444444444";
 const imports=file=>JSON.stringify(path.join(checkout,"src",file).replaceAll("\\","/"));
+const runtimeApiImports=appLocalApiImports(fs.readFileSync(path.join(checkout,"src/App.jsx"),"utf8"),checkout);
 const contents=[
+ runtimeApiImports,
 'import React,{useState,useEffect,useCallback,useMemo}from"react";import{createRoot}from"react-dom/client";',
-'import{roundStockQty,parseStockQuantity,isStockRpc,sendStockRpc,validTransferAuditReceipt}from'+imports("stockOperations.js")+';',
-'import{isCreationRpc,sendCreationRpc}from'+imports("creationRequests.js")+';',iconImport,
+iconImport,
 'const useLanguage=()=>({translateUI:x=>x,interpolateUI:(x,a)=>x.replace(/\\{(\\d+)\\}/g,(_,i)=>a[i])});const nowISO=()=>new Date().toISOString(),uid=()=>crypto.randomUUID();const supabaseAuth={hasSession:()=>true};let _unconfirmedRpcWrite=null;const noOp=()=>{};async function supabaseFetch(p,o={}){return fetch("/mock-api"+p,{...o,headers:{"Content-Type":"application/json",...o.headers}})}',
 'const Modal=({title,children,onClose})=><section role="dialog" aria-label={title}><h1>{title}</h1><button onClick={onClose}>Close modal</button>{children}</section>;const Input=p=>{const{dark,...rest}=p;return<input {...rest}/>},Select=p=>{const{dark,...rest}=p;return<select {...rest}/>},TextArea=p=>{const{dark,...rest}=p;return<textarea {...rest}/>};const Field=({label,children})=><label>{label}{React.Children.map(children,c=>React.isValidElement(c)&&[Input,Select,TextArea].includes(c.type)?React.cloneElement(c,{"aria-label":label}):c)}</label>;const PrimaryButton=p=>{const{dark,full,...rest}=p;return<button {...rest}/>};',
 ...["supabaseRest","inventoryTxTypeLabel","useSupabaseInventory","useSupabaseAudit","logAudit","InventoryTransferModal"].map(get),
@@ -35,12 +37,12 @@ async function setup(options={}){
  await p.route("**/*",async route=>{
   const req=route.request(),u=new URL(req.url());if(u.origin!==origin){escaped.push(u.origin);return route.abort()}
   if(!u.pathname.startsWith("/mock-api/"))return route.continue();
-  const reply=(body,status=200)=>route.fulfill({status,contentType:"application/json",body:JSON.stringify(body)});
+  const reply=(body,status=200)=>route.fulfill({status,contentType:"application/json",body:JSON.stringify(mockHistoryPage(body,req))});
   if(req.method()==="GET"){
    if(state.inventoryRefreshFailure&&u.pathname.endsWith("/inventory_items")){state.inventoryRefreshFailure=false;return reply({message:"synthetic inventory refresh failure"},500)}
    if(state.auditRefreshFailure&&u.pathname.endsWith("/audit_logs")){state.auditRefreshFailure=false;return reply({message:"synthetic audit refresh failure"},500)}
    if(u.pathname.endsWith("/inventory_items"))return reply([{id:item,business_id:biz,name:"Transfer45 item",unit:"Liters",active:state.active!==false,updated_at:"2026-12-19T00:00:00Z"}]);
-   if(u.pathname.includes("inventory_stock"))return reply([{inventory_item_id:item,location_id:from,qty:state.qty,avg_cost_per_unit:.2},{inventory_item_id:item,location_id:to,qty:state.destinationQty,avg_cost_per_unit:.2}]);
+   if(u.pathname.includes("inventory_stock"))return reply([{id:"88888888-8888-4888-8888-888888888881",inventory_item_id:item,location_id:from,qty:state.qty,avg_cost_per_unit:.2},{id:"88888888-8888-4888-8888-888888888882",inventory_item_id:item,location_id:to,qty:state.destinationQty,avg_cost_per_unit:.2}]);
    if(u.pathname.includes("inventory_transactions"))return reply(state.movements);
    if(u.pathname.endsWith("/audit_logs"))return reply(state.audits);
    throw new Error("Unexpected read "+u.pathname);

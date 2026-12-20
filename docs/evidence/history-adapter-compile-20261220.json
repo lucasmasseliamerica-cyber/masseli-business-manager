@@ -1,0 +1,13 @@
+{
+  "result": "PASS",
+  "compiled_existing_adapters_without_running_cases": [
+    "inventory-catalog.browser.mjs",
+    "stock-operation-replies.browser.mjs",
+    "transfer-integrity.browser.mjs",
+    "cash-integrity.browser.mjs"
+  ],
+  "settings_adapter_updated": true,
+  "old_functional_cases_executed": 0,
+  "business_requests": 0,
+  "reason": "Existing controlled mocks now implement cursor GETs and include real-schema stock row IDs; mutation receipts remain unchanged."
+}

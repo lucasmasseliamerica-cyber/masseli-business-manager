@@ -1,0 +1,14 @@
+{
+  "result": "PASS",
+  "new_browser_checks": [
+    "actual sales hook loads1207 sales and2414 related items through capped cursor pages and protected readers",
+    "related filters stay below2800 URL characters and retain the original business filter",
+    "later page failure keeps the last complete snapshot and reports the failed refresh without a read retry"
+  ],
+  "sales": 1207,
+  "related_items": 2414,
+  "local_gets": 63,
+  "real_network_requests": 0,
+  "business_writes": 0,
+  "accepted_cases_reexecuted": 0
+}

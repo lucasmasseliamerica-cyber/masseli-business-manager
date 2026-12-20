@@ -1,3 +1,4 @@
+import{appLocalApiImports}from"./app-api-imports.mjs";import{mockHistoryPage}from"./mock-history-page.mjs";
 import fs from"node:fs";import path from"node:path";import http from"node:http";import assert from"node:assert/strict";import{createRequire}from"node:module";import{fileURLToPath}from"node:url";import{spawnSync}from"node:child_process";
 const checkout=path.resolve(path.dirname(fileURLToPath(import.meta.url)),".."),root=path.dirname(checkout),require=createRequire(path.join(checkout,"package.json")),qaRequire=createRequire(process.env.NEXALVO_PLAYWRIGHT_PACKAGE_JSON||require.resolve("playwright/package.json"));
 const{parse}=require("@babel/parser"),esbuild=require("esbuild"),{chromium}=qaRequire("playwright");
@@ -5,15 +6,16 @@ const source=fs.readFileSync(path.join(checkout,"src/App.jsx"),"utf8").replace(/
 function get(name){const n=ast.program.body.find(n=>n.id?.name===name||n.declarations?.some(d=>d.id.name===name));if(!n)throw Error("Missing "+name);return source.slice(n.start,n.end);}
 const icons=ast.program.body.filter(n=>n.type==="ImportDeclaration"&&n.source.value==="lucide-react").map(n=>source.slice(n.start,n.end)).join("\n");
 const biz="11111111-1111-4111-8111-111111111111",itemId="22222222-2222-4222-8222-222222222222",loc="33333333-3333-4333-8333-333333333333",supplier="44444444-4444-4444-8444-444444444444";
+const runtimeApiImports=appLocalApiImports(fs.readFileSync(path.join(checkout,"src/App.jsx"),"utf8"),checkout);
 const prelude=[
+ runtimeApiImports,
 'import React,{useState,useEffect,useMemo,useCallback}from"react";import{createRoot}from"react-dom/client";',
-'import{validateInventoryDraft,inventoryCatalogPatch,sendInventoryCatalogWrite}from'+JSON.stringify(path.join(checkout,"src/inventoryCatalog.js").replaceAll("\\","/"))+';',
-'import{isCreationRpc,sendCreationRpc}from'+JSON.stringify(path.join(checkout,"src/creationRequests.js").replaceAll("\\","/"))+';',icons,
+icons,
 'const useLanguage=()=>({translateUI:x=>x,interpolateUI:(x,a)=>x.replace(/\\{(\\d+)\\}/g,(_,i)=>a[i]),language:"en"});const round2=n=>Math.round((Number(n)+Number.EPSILON)*100)/100;const fmtMoney=n=>"$"+Number(n).toFixed(2);const newDbId=()=>crypto.randomUUID();const nowISO=()=>new Date().toISOString();const noOp=()=>{};async function logAudit(){};const supabaseAuth={hasSession:()=>true};let _unconfirmedRpcWrite=null;',
 'async function supabaseFetch(p,o={}){return fetch("/mock-api"+p,{...o,headers:{"Content-Type":"application/json",...o.headers}})}',
 'const Modal=({title,children,onClose})=><section><h1>{title}</h1><button onClick={onClose}>Close modal</button>{children}</section>;const Field=({label,children})=><label>{label}{React.cloneElement(children,{"aria-label":label})}</label>;const Input=p=>{const{dark,...rest}=p;return <input {...rest}/>};const Select=p=>{const{dark,...rest}=p;return <select {...rest}/>};const TextArea=p=>{const{dark,...rest}=p;return <textarea {...rest}/>};const PrimaryButton=p=>{const{dark,full,...rest}=p;return <button {...rest}/>};const GhostButton=PrimaryButton;',
 'const Card=({children})=><div>{children}</div>;const SectionHeader=({title,action})=><header><h1>{title}</h1>{action}</header>;const EmptyState=({title})=><p>{title}</p>;const Badge=({children})=><span>{children}</span>;const ListRow=()=>null;const stockStatus=()=>"NORMAL",expiryStatus=()=>null,suggestedOrderQty=()=>0;const inventoryLocationRows=x=>x;const STOCK_STATUS_LABEL={NORMAL:"Normal"},STOCK_STATUS_TONE={},EXPIRY_LABEL={},EXPIRY_TONE={};',
-'const InventoryHistoryModal=()=>null,InventoryTransferModal=()=>null,StockActionModal=()=>null,NewPurchaseModal=()=>null;',
+'const InventoryHistoryModal=()=>null,InventoryTransferModal=()=>null,StockActionModal=()=>null,NewPurchaseModal=()=>null;'
 ].join("\n");
 const tail='const biz='+JSON.stringify(biz)+',loc='+JSON.stringify(loc)+',supplier='+JSON.stringify(supplier)+';\n'+
 'const stableLocations=[{id:loc,name:"QA43 location",active:true}];function Harness(){const[open,setOpen]=useState(true),[notice,setNotice]=useState("");const[inventory,setInventory,invTx,inventoryOps]=useSupabaseInventory(biz,stableLocations,noOp,noOp);const kind=new URLSearchParams(location.search).get("kind");const props={dark:false,inventory:inventory||[],setInventory,inventoryOps,settings:{inventoryCategories:["Ingredient"],units:["Liters"]},suppliers:[{id:supplier,name:"QA43 supplier"}],locations:stableLocations,can:()=>true,showToast:setNotice,currentUser:{id:"55555555-5555-4555-8555-555555555555"},auditLog:[],setAuditLog:noOp,invTx,setInvTx:noOp};return <><p role="status">{notice}</p>{inventory===null?<p>Loading</p>:kind==="view"?<InventoryView {...props}/>:open?<NewInventoryItemModal {...props} item={kind==="new"?null:inventory[0]} onClose={()=>setOpen(false)}/>:<button onClick={()=>setOpen(true)}>Reopen form</button>}<pre data-testid="loaded">{JSON.stringify(inventory)}</pre></>};createRoot(document.getElementById("root")).render(<Harness/>);';
@@ -25,11 +27,11 @@ const seed=()=>({id:itemId,business_id:biz,name:"QA43 item",sku:"QA43",category:
 async function setup(state,kind){const context=await browser.newContext();contexts.push(context);const p=await context.newPage();p.setDefaultTimeout(8000);const errors=[];p.on("pageerror",e=>errors.push(e.message));await p.route("**/*",async route=>{
  const req=route.request(),u=new URL(req.url());if(u.origin!==origin){escaped.push(u.origin);return route.abort()}
  if(!u.pathname.startsWith("/mock-api/"))return route.continue();
- const reply=(body,status=200)=>route.fulfill({status,contentType:"application/json",body:JSON.stringify(body)});
+ const reply=(body,status=200)=>route.fulfill({status,contentType:"application/json",body:JSON.stringify(mockHistoryPage(body,req))});
  if(req.method()==="GET"){
   if(state.failRefresh){state.failRefresh=false;return reply({error:"refresh only"},500)}
   if(u.pathname.endsWith("/inventory_items"))return reply(state.row?[state.row]:[]);
-  if(u.pathname.includes("inventory_stock"))return reply(state.row?[{inventory_item_id:state.row.id,location_id:loc,qty:state.qty??7.123,avg_cost_per_unit:state.cost??9.8765}]:[]);
+  if(u.pathname.includes("inventory_stock"))return reply(state.row?[{id:"88888888-8888-4888-8888-888888888881",inventory_item_id:state.row.id,location_id:loc,qty:state.qty??7.123,avg_cost_per_unit:state.cost??9.8765}]:[]);
   return reply([]);
  }
  const body=req.postDataJSON();state.writes.push({method:req.method(),url:u.pathname+u.search,body});

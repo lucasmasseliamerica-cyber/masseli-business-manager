@@ -1,0 +1,16 @@
+{
+  "result": "PASS",
+  "new_module_checks": [
+    "complete read continues past requested and lower server row caps, retaining scope and requested date order",
+    "malformed or non-progressing pages cannot be presented as complete history",
+    "later read failure rejects the whole result without retry or returning a partial snapshot",
+    "requested numeric ordering, null placement and deterministic ties survive cursor pagination",
+    "related reads chunk parent filters, deduplicate parent IDs and fully page each chunk",
+    "a related row from outside the requested parent scope is rejected",
+    "empty or malformed parent requests do not send an oversized or unsafe filter",
+    "oversized history fails explicitly instead of silently truncating reported totals"
+  ],
+  "network_requests": 0,
+  "business_writes": 0,
+  "accepted_tests_reexecuted": 0
+}
