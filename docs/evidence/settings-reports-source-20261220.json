@@ -1,0 +1,10 @@
+{
+  "result": "PASS",
+  "exact_historical_declarations_reused": 25,
+  "untargeted_functions_preserved": 181,
+  "root_application_wiring_changes_only": 1,
+  "backend_cash_stock_stripe_mutation_functions_preserved": true,
+  "sql_changes": 0,
+  "accepted_tests_reexecuted": 0,
+  "source_diff_stats": "201\t80\tsrc/App.jsx\n19\t0\tsrc/i18n.jsx"
+}

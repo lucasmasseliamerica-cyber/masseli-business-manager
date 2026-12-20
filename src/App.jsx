@@ -266,16 +266,83 @@ const nowISO = () => new Date().toISOString();
  * in the app would need to change, since everything else is built on top of this single funnel.
  */
 const businessNow = () => new Date();
+const BUSINESS_TIMEZONES = [
+  "America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles",
+  "America/Sao_Paulo", "America/Manaus", "UTC", "Europe/London", "Europe/Lisbon",
+];
+let _activeTimezone = "America/New_York";
+function isValidTimezone(value) {
+  if (typeof value !== "string" || !value) return false;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: value }).format(); return true; } catch { return false; }
+}
+const setActiveTimezone = (value) => { _activeTimezone = isValidTimezone(value) ? value : "America/New_York"; };
+function isValidCalendarDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+function offsetCalendarDate(value, days) {
+  const date = new Date(`${value}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+function startOfBusinessCalendarDay(value) {
+  // Find the first instant on this civil date in the configured business timezone. Searching
+  // calendar dates also handles DST days whose midnight is skipped; browser timezone is unused.
+  const nominal = Date.parse(`${value}T00:00:00Z`);
+  let low = nominal - 36 * 3600000, high = nominal + 36 * 3600000;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (localDateStr(new Date(mid)) < value) low = mid + 1;
+    else high = mid;
+  }
+  if (localDateStr(new Date(low)) !== value) throw new Error("Choose a valid business calendar date.");
+  return new Date(low);
+}
+function businessCalendarRange(startDay, endDay) {
+  return { start: startOfBusinessCalendarDay(startDay), end: new Date(startOfBusinessCalendarDay(offsetCalendarDate(endDay, 1)).getTime() - 1) };
+}
+function validateBusinessSettings(settings) {
+  const businessName = String(settings?.businessName || "").trim();
+  if (!businessName) return { ok: false, error: "Business name is required." };
+  if (businessName.length > 120) return { ok: false, error: "Business name must have 120 characters or fewer." };
+  if (!Object.prototype.hasOwnProperty.call(CURRENCY_SYMBOLS, settings?.currency)) return { ok: false, error: "Choose a supported currency." };
+  const taxRate = Number(settings?.taxRate);
+  if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) return { ok: false, error: "Tax rate must be a number from 0 to 100." };
+  if (!isValidTimezone(settings?.timezone)) return { ok: false, error: "Choose a valid business timezone." };
+  const normalized = { ...settings, businessName, taxRate, timezone: settings.timezone };
+  for (const appKey of Object.keys(SETTINGS_LIST_MAP)) {
+    const values = (settings?.[appKey] || []).map((value) => String(value).trim()).filter(Boolean);
+    if (!values.length) return { ok: false, error: "Each business list must contain at least one option." };
+    if (values.some((value) => value.length > 80)) return { ok: false, error: "Business list options must have 80 characters or fewer." };
+    if (new Set(values.map((value) => value.toLowerCase())).size !== values.length) return { ok: false, error: "Business list options must be unique." };
+    normalized[appKey] = values;
+  }
+  return { ok: true, value: normalized };
+}
+function saleNetRevenue(sale) {
+  const subtotal = Number(sale?.subtotal);
+  const discount = Number(sale?.discount || 0);
+  if (sale?.subtotal != null && Number.isFinite(subtotal) && Number.isFinite(discount)) return round2(subtotal - discount);
+  const total = Number(sale?.total);
+  const tax = Number(sale?.tax || 0);
+  return Number.isFinite(total) && Number.isFinite(tax) ? round2(total - tax) : 0;
+}
 const localDateStr = (d) => {
-  const yr = d.getFullYear(), mo = String(d.getMonth() + 1).padStart(2, "0"), da = String(d.getDate()).padStart(2, "0");
-  return `${yr}-${mo}-${da}`;
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: _activeTimezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d);
+  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
 };
 // "Today" as the business's local calendar day, e.g. "2026-08-16".
 const todayStr = () => localDateStr(businessNow());
 // A calendar day offset from today by n days (local), e.g. dateStrOffset(-1) = yesterday.
-const dateStrOffset = (n) => { const d = businessNow(); d.setDate(d.getDate() + n); return localDateStr(d); };
+const dateStrOffset = (n) => {
+  const [year, month, day] = todayStr().split("-").map(Number);
+  const cursor = new Date(Date.UTC(year, month - 1, day + n));
+  return cursor.toISOString().slice(0, 10);
+};
 // Does this ISO timestamp fall on the given local calendar day ("YYYY-MM-DD")?
-const isSameDay = (iso, ymd) => { if (!iso) return false; return localDateStr(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? parseLocalDate(iso) : new Date(iso)) === ymd; };
+const isSameDay = (iso, ymd) => { if (!iso) return false; return /^\d{4}-\d{2}-\d{2}$/.test(iso) ? isValidCalendarDate(iso) && iso === ymd : localDateStr(new Date(iso)) === ymd; };
 // Parses a bare "YYYY-MM-DD" as a local calendar date — `new Date("2026-08-14")` would instead
 // parse it as UTC midnight, which renders as the *previous* day in any timezone behind UTC.
 const parseLocalDate = (ymd) => { const [y, m, d] = ymd.split("-").map(Number); return new Date(y, m - 1, d); };
@@ -293,10 +360,10 @@ const fmtMoney = (n) => `${CURRENCY_SYMBOLS[_activeCurrency] || _activeCurrency 
 const fmtPct = (n) => `${(Number(n) || 0).toFixed(1)}%`;
 // For full ISO timestamps (sale.date, po.orderDate, etc) — these already carry real time+zone
 // info, so parsing with `new Date(iso)` is correct and has none of the bare-date pitfall above.
-const dateStr = (iso) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? parseLocalDate(iso) : new Date(iso)).toLocaleDateString(currentLanguage(), { month: "short", day: "numeric" });
+const dateStr = (iso) => /^\d{4}-\d{2}-\d{2}$/.test(iso) ? dateStrLocal(iso) : new Date(iso).toLocaleDateString(currentLanguage(), { month: "short", day: "numeric", timeZone: _activeTimezone });
 // For bare "YYYY-MM-DD" values only (task due dates, birthdays) — uses parseLocalDate above.
 const dateStrLocal = (ymd) => (!ymd ? "" : parseLocalDate(ymd).toLocaleDateString(currentLanguage(), { month: "short", day: "numeric" }));
-const timeStr = (iso) => new Date(iso).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
+const timeStr = (iso) => new Date(iso).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit", timeZone: _activeTimezone });
 const daysAgoISO = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString(); };
 // Rolling time-window check (e.g. "last 7 days") — compares absolute timestamps, so it's already
 // timezone-safe and needed no change.
@@ -458,7 +525,7 @@ const seedUsers = () => ([
 
 const seedSettings = () => ({
   businessName: "NEXALVO",
-  currency: "USD",
+  currency: "USD", timezone: "America/New_York",
   taxRate: 7,
   taxEnabled: true,
   allowNegativeInventory: false,
@@ -1686,9 +1753,10 @@ function printDocumentHtml(title, bodyHtml) {
   return `<!DOCTYPE html><html lang="${escHtml(currentLanguage())}"><head><meta charset="utf-8"><title>${escHtml(translateCurrent(title))}</title><style>
     @page { size: 80mm auto; margin: 4mm; }
     * { box-sizing: border-box; }
-    body { font-family: 'Courier New', ui-monospace, monospace; width: 80mm; margin: 0 auto; padding: 0; color: #000; font-size: 12px; line-height: 1.45; }
+    body { font-family: 'Courier New', ui-monospace, monospace; width: 80mm; margin: 0 auto; padding: 0; color: #000; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
     .center { text-align: center; } .bold { font-weight: 700; } .lg { font-size: 15px; } .xl { font-size: 18px; }
     .row { display: flex; justify-content: space-between; gap: 8px; }
+    .row > * { min-width: 0; overflow-wrap: anywhere; }
     .divider { border-top: 1px dashed #000; margin: 6px 0; } .divider-solid { border-top: 2px solid #000; margin: 6px 0; }
     .item { margin-bottom: 4px; } .muted { color: #333; font-size: 11px; }
     .k-qty { font-size: 20px; font-weight: 800; } .k-name { font-size: 18px; font-weight: 800; text-transform: uppercase; }
@@ -1707,7 +1775,9 @@ function renderCustomerReceiptBody(sale, ctx) {
   const itemsHtml = (sale.items || []).map((it) =>
     `<div class="item"><div class="row bold"><span>${escHtml(it.qty)}x ${escHtml(it.name)}</span><span>${escHtml(fmtMoney(it.unitPrice * it.qty))}</span></div></div>`
   ).join("");
-  const status = (getPaymentStatus(sale) || "paid").toUpperCase();
+  const status = sale.status === "cancelled"
+    ? (getPaymentStatus(sale) === "failed" ? "PAYMENT FAILED" : "REVERSED")
+    : (getPaymentStatus(sale) || "paid").toUpperCase();
   return `
     <div class="center bold lg">${escHtml(settings?.businessName || "NEXALVO")}</div>
     <div class="center muted">${escHtml(translateCurrent("Order Receipt"))}</div>
@@ -1728,6 +1798,7 @@ function renderCustomerReceiptBody(sale, ctx) {
     <div class="divider"></div>
     <div class="row"><span>${escHtml(translateCurrent("Payment Method"))}</span><span>${escHtml(translateCurrent(sale.paymentMethod))}</span></div>
     <div class="row"><span>${escHtml(translateCurrent("Payment Status"))}</span><span class="bold">${escHtml(translateCurrent(status))}</span></div>
+    ${sale.status === "cancelled" && sale.cancelledAt ? `<div class="row"><span>${escHtml(translateCurrent("Reversed At"))}</span><span>${escHtml(dateStr(sale.cancelledAt))} ${escHtml(timeStr(sale.cancelledAt))}</span></div>` : ""}
     ${sale.stripePaymentIntentId ? `<div class="row"><span>${escHtml(translateCurrent("Transaction"))}</span><span>${escHtml(sale.stripePaymentIntentId)}</span></div>` : ""}
     <div class="divider-solid"></div>
     <div class="center">${escHtml(translateCurrent("Thank you!"))}</div>
@@ -1762,7 +1833,9 @@ function renderKitchenTicketBody(sale, ctx) {
 // track data (those fields do not exist anywhere in this app's data model, by design).
 function renderPaymentReceiptBody(sale, ctx) {
   const { settings } = ctx;
-  const status = getPaymentStatus(sale) === "paid" ? "APPROVED" : (getPaymentStatus(sale) || "").toUpperCase();
+  const status = sale.status === "cancelled"
+    ? (getPaymentStatus(sale) === "failed" ? "DECLINED" : "REVERSED IN NEXALVO")
+    : getPaymentStatus(sale) === "paid" ? "RECORDED IN NEXALVO" : (getPaymentStatus(sale) || "").toUpperCase();
   return `
     <div class="center bold lg">${escHtml(settings?.businessName || "NEXALVO")}</div>
     <div class="center muted">${escHtml(translateCurrent("Payment Receipt"))}</div>
@@ -1771,6 +1844,7 @@ function renderPaymentReceiptBody(sale, ctx) {
     <div class="row"><span>${escHtml(translateCurrent("Payment Method"))}</span><span>${escHtml(translateCurrent((sale.paymentMethod || "").toUpperCase()))}</span></div>
     <div class="row"><span>${escHtml(translateCurrent("Status"))}</span><span class="bold">${escHtml(translateCurrent(status))}</span></div>
     <div class="row"><span>${escHtml(translateCurrent("Transaction ID"))}</span><span>${escHtml(sale.stripePaymentIntentId || "—")}</span></div>
+    <div class="muted">${escHtml(translateCurrent("This receipt records the NEXALVO entry. It does not confirm a charge or refund by a payment processor."))}</div>
     <div class="divider-solid"></div>
   `;
 }
@@ -2675,10 +2749,13 @@ function useSupabaseBusinessSettings(businessId, reportLoadError, clearLoadError
   }, [reload, reportLoadError]);
   const persist = useCallback(async (next) => {
     if (!businessId) throw new Error("No authenticated business is available.");
-    await supabaseRest.updateOne("businesses", businessId, { name: next.businessName, currency: next.currency || "USD", tax_rate: Number(next.taxRate || 0), tax_enabled: next.taxEnabled !== false, allow_negative_inventory: !!next.allowNegativeInventory, timezone: next.timezone || "America/New_York", updated_at: nowISO() });
+    const validation = validateBusinessSettings(next);
+    if (!validation.ok) throw new Error(validation.error);
+    const safe = validation.value;
+    await supabaseRest.updateOne("businesses", businessId, { name: safe.businessName, currency: safe.currency, tax_rate: safe.taxRate, tax_enabled: safe.taxEnabled !== false, allow_negative_inventory: !!safe.allowNegativeInventory, timezone: safe.timezone, updated_at: nowISO() });
     const existing = await supabaseRest.select("business_settings_lists", `select=*&business_id=eq.${encodeURIComponent(businessId)}`);
     for (const [appKey, dbType] of Object.entries(SETTINGS_LIST_MAP)) {
-      const wanted = new Set((next[appKey] || []).map(String));
+      const wanted = new Set((safe[appKey] || []).map(String));
       const current = (existing || []).filter((r) => r.list_type === dbType);
       const currentByValue = new Map(current.map((r) => [r.value, r]));
       const upserts = [...wanted].map((value, idx) => {
@@ -4172,6 +4249,8 @@ function AppBody() {
   // Supabase; every write path (SettingsView.save, the _locationMigrationV1 effect below) uses the
   // real `settings` value, not this one, and is guarded against it being null.
   const displaySettings = settings || seedSettings();
+  setActiveCurrency(displaySettings.currency);
+  setActiveTimezone(displaySettings.timezone);
 
   const bg = dark ? `radial-gradient(1200px 600px at 100% -10%, ${C.purple700}55, transparent), linear-gradient(180deg, ${C.black}, ${C.purple900})` : C.bgLight;
 
@@ -9371,20 +9450,16 @@ const REPORT_RANGE_PRESETS = [
 // already uses — rather than introducing a second (e.g. UTC-based) date system. `end` is
 // inclusive of the whole final day (23:59:59.999).
 function getDateRange(rangeId, customStart, customEnd) {
-  const now = businessNow();
-  const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
-  const endOfDay = (d) => { const x = new Date(d); x.setHours(23, 59, 59, 999); return x; };
-  if (rangeId === "yesterday") { const y = new Date(now); y.setDate(y.getDate() - 1); return { start: startOfDay(y), end: endOfDay(y) }; }
-  if (rangeId === "7d") { const s = new Date(now); s.setDate(s.getDate() - 6); return { start: startOfDay(s), end: endOfDay(now) }; }
-  if (rangeId === "30d") { const s = new Date(now); s.setDate(s.getDate() - 29); return { start: startOfDay(s), end: endOfDay(now) }; }
-  if (rangeId === "thisMonth") { const s = new Date(now.getFullYear(), now.getMonth(), 1); return { start: startOfDay(s), end: endOfDay(now) }; }
-  if (rangeId === "lastMonth") { const s = new Date(now.getFullYear(), now.getMonth() - 1, 1); const e = new Date(now.getFullYear(), now.getMonth(), 0); return { start: startOfDay(s), end: endOfDay(e) }; }
-  if (rangeId === "custom" && customStart && customEnd) {
-    const s = parseLocalDate(customStart), e = parseLocalDate(customEnd);
-    if (s.getTime() > e.getTime()) return { start: startOfDay(e), end: endOfDay(s) }; // swap rather than produce an inverted/empty range
-    return { start: startOfDay(s), end: endOfDay(e) };
+  const today = localDateStr(businessNow());
+  if (rangeId === "yesterday") { const day = offsetCalendarDate(today, -1); return businessCalendarRange(day, day); }
+  if (rangeId === "7d") return businessCalendarRange(offsetCalendarDate(today, -6), today);
+  if (rangeId === "30d") return businessCalendarRange(offsetCalendarDate(today, -29), today);
+  if (rangeId === "thisMonth") return businessCalendarRange(`${today.slice(0, 7)}-01`, today);
+  if (rangeId === "lastMonth") { const end = offsetCalendarDate(`${today.slice(0, 7)}-01`, -1); return businessCalendarRange(`${end.slice(0, 7)}-01`, end); }
+  if (rangeId === "custom" && isValidCalendarDate(customStart) && isValidCalendarDate(customEnd)) {
+    return customStart <= customEnd ? businessCalendarRange(customStart, customEnd) : businessCalendarRange(customEnd, customStart);
   }
-  return { start: startOfDay(now), end: endOfDay(now) }; // "today" and safe fallback
+  return businessCalendarRange(today, today);
 }
 
 // The immediately-preceding range of the SAME duration, used for period-over-period comparison —
@@ -9397,7 +9472,11 @@ function getPreviousRange(range) {
   return { start, end };
 }
 
-const withinRange = (iso, range) => { const t = (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? parseLocalDate(iso) : new Date(iso)).getTime(); return t >= range.start.getTime() && t <= range.end.getTime(); };
+const withinRange = (iso, range) => {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return isValidCalendarDate(iso) && iso >= localDateStr(range.start) && iso <= localDateStr(range.end);
+  const t = new Date(iso).getTime();
+  return t >= range.start.getTime() && t <= range.end.getTime();
+};
 
 // The ONE place "valid sale for reporting" is defined — mirrors the exact canonical rule used
 // everywhere else in the app (sales.filter(s => s.status !== "cancelled")), scoped to a range.
@@ -9414,13 +9493,14 @@ function percentChange(current, previous) {
 // ---- Sales Performance KPIs ----
 function getSalesAnalytics(sales, range) {
   const inRange = filterSalesByRange(sales, range);
-  const grossSales = round2(inRange.reduce((a, s) => a + (s.subtotal || 0), 0));
-  const discounts = round2(inRange.reduce((a, s) => a + (s.discount || 0), 0));
-  const taxCollected = round2(inRange.reduce((a, s) => a + (s.tax || 0), 0));
-  const netSales = round2(grossSales - discounts); // subtotal after discount, before tax
-  const totalRevenue = round2(netSales + taxCollected); // matches the existing P&L "Revenue" definition (sum of s.total)
+  const discountOf = (sale) => Number.isFinite(Number(sale.discount)) ? Number(sale.discount) : 0;
+  const grossSales = round2(inRange.reduce((sum, sale) => sum + saleNetRevenue(sale) + discountOf(sale), 0));
+  const discounts = round2(inRange.reduce((sum, sale) => sum + discountOf(sale), 0));
+  const taxCollected = round2(inRange.reduce((sum, sale) => sum + (Number.isFinite(Number(sale.tax)) ? Number(sale.tax) : 0), 0));
+  const netSales = round2(grossSales - discounts);
+  const totalRevenue = netSales;
   const orders = inRange.length;
-  const avgOrderValue = orders > 0 ? round2(totalRevenue / orders) : null; // null, never divide-by-zero
+  const avgOrderValue = orders > 0 ? round2(totalRevenue / orders) : null;
   return { grossSales, discounts, netSales, taxCollected, totalRevenue, orders, avgOrderValue };
 }
 
@@ -9437,17 +9517,17 @@ function getSalesComparison(sales, range) {
 // ---- Revenue Trend — daily for <=31 days, weekly for <=90, monthly beyond that ----
 function getRevenueTrend(sales, range) {
   const inRange = filterSalesByRange(sales, range);
-  const spanDays = Math.max(1, Math.round((range.end - range.start) / 86400000) + 1);
+  const spanDays = Math.max(1, Math.round((Date.parse(localDateStr(range.end)) - Date.parse(localDateStr(range.start))) / 86400000) + 1);
   const bucket = spanDays <= 31 ? "day" : spanDays <= 90 ? "week" : "month";
   const buckets = {};
   for (const s of inRange) {
     const d = new Date(s.date);
     let key;
     if (bucket === "day") key = localDateStr(d);
-    else if (bucket === "week") { const monday = new Date(d); monday.setDate(d.getDate() - ((d.getDay() + 6) % 7)); key = localDateStr(monday); }
-    else key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    else if (bucket === "week") { const day = localDateStr(d); const weekday = new Date(`${day}T00:00:00Z`).getUTCDay(); key = offsetCalendarDate(day, -((weekday + 6) % 7)); }
+    else key = localDateStr(d).slice(0, 7);
     if (!buckets[key]) buckets[key] = { key, revenue: 0, orders: 0 };
-    buckets[key].revenue = round2(buckets[key].revenue + s.total);
+    buckets[key].revenue = round2(buckets[key].revenue + saleNetRevenue(s));
     buckets[key].orders += 1;
   }
   return { bucketType: bucket, points: Object.values(buckets).sort((a, b) => a.key.localeCompare(b.key)) };
@@ -9456,13 +9536,17 @@ function getRevenueTrend(sales, range) {
 // ---- Product Performance ----
 function getProductPerformance(sales, range) {
   const inRange = filterSalesByRange(sales, range);
-  const totalRevenue = round2(inRange.reduce((a, s) => a + s.total, 0));
+  const totalRevenue = round2(inRange.reduce((a, s) => a + saleNetRevenue(s), 0));
   const map = {};
-  inRange.forEach((s) => s.items.forEach((it) => {
-    if (!map[it.productId]) map[it.productId] = { productId: it.productId, name: it.name, qty: 0, revenue: 0 };
-    map[it.productId].qty = round2(map[it.productId].qty + it.qty);
-    map[it.productId].revenue = round2(map[it.productId].revenue + it.qty * it.unitPrice);
-  }));
+  inRange.forEach((s) => {
+    const gross = Number(s.subtotal) || (s.items || []).reduce((sum, item) => sum + Number(item.qty || 0) * Number(item.unitPrice || 0), 0);
+    const discountFactor = gross > 0 ? saleNetRevenue(s) / gross : 0;
+    (s.items || []).forEach((it) => {
+      if (!map[it.productId]) map[it.productId] = { productId: it.productId, name: it.name, qty: 0, revenue: 0 };
+      map[it.productId].qty = round2(map[it.productId].qty + it.qty);
+      map[it.productId].revenue = round2(map[it.productId].revenue + it.qty * it.unitPrice * discountFactor);
+    });
+  });
   const arr = Object.values(map).map((p) => ({ ...p, pctOfSales: totalRevenue > 0 ? round2((p.revenue / totalRevenue) * 100) : 0 }));
   return { byRevenue: [...arr].sort((a, b) => b.revenue - a.revenue), byQty: [...arr].sort((a, b) => b.qty - a.qty) };
 }
@@ -9471,12 +9555,12 @@ function getProductPerformance(sales, range) {
 // exactly as stored; never hardcodes a channel/location list not present in the actual data. ----
 function groupSalesBy(sales, range, keyFn) {
   const inRange = filterSalesByRange(sales, range);
-  const totalRevenue = round2(inRange.reduce((a, s) => a + s.total, 0));
+  const totalRevenue = round2(inRange.reduce((a, s) => a + saleNetRevenue(s), 0));
   const map = {};
   inRange.forEach((s) => {
     const key = keyFn(s) || "—";
     if (!map[key]) map[key] = { key, revenue: 0, orders: 0 };
-    map[key].revenue = round2(map[key].revenue + s.total);
+    map[key].revenue = round2(map[key].revenue + saleNetRevenue(s));
     map[key].orders += 1;
   });
   return Object.values(map).map((g) => ({
@@ -9514,10 +9598,15 @@ function getCustomerAnalytics(customers, sales, range) {
     validSales.some((s) => s.customerId === cid && new Date(s.date).getTime() < range.start.getTime())
   );
   const anonymousSales = inRange.filter((s) => !s.customerId);
-  const customerRevenue = round2(inRange.filter((s) => s.customerId).reduce((a, s) => a + s.total, 0));
-  const anonymousRevenue = round2(anonymousSales.reduce((a, s) => a + s.total, 0));
+  const customerRevenue = round2(inRange.filter((s) => s.customerId).reduce((a, s) => a + saleNetRevenue(s), 0));
+  const anonymousRevenue = round2(anonymousSales.reduce((a, s) => a + saleNetRevenue(s), 0));
   const topCustomers = customerIdsInRange
-    .map((cid) => ({ customer: (customers || []).find((c) => c.id === cid), stats: getCustomerStats(cid, sales) }))
+    .map((cid) => {
+      const scopedSales = inRange.filter((sale) => sale.customerId === cid);
+      const totalSpent = round2(scopedSales.reduce((sum, sale) => sum + Number(sale.total || 0), 0));
+      const lastOrderDate = scopedSales.reduce((latest, sale) => !latest || new Date(sale.date) > new Date(latest) ? sale.date : latest, null);
+      return { customer: (customers || []).find((c) => c.id === cid), stats: { totalOrders: scopedSales.length, totalSpent, avgOrderValue: scopedSales.length ? round2(totalSpent / scopedSales.length) : 0, lastOrderDate } };
+    })
     .filter((r) => r.customer)
     .sort((a, b) => b.stats.totalSpent - a.stats.totalSpent)
     .slice(0, 10);
@@ -9593,10 +9682,16 @@ function getOrderAnalytics(sales, range) {
   const cancelled = inRangeAll.filter((s) => s.status === "cancelled").length;
   const completed = inRangeAll.filter((s) => s.status !== "cancelled" && (s.fulfillmentStatus || "Received") === "Completed").length;
 
-  const prepTimes = inRangeAll.filter((s) => s.productionStartedAt && s.readyAt).map((s) => (new Date(s.readyAt) - new Date(s.productionStartedAt)) / 60000);
+  const durationMinutes = (start, end) => {
+    const startMs = new Date(start).getTime();
+    const endMs = new Date(end).getTime();
+    return Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs ? (endMs - startMs) / 60000 : null;
+  };
+  const operational = inRangeAll.filter((sale) => sale.status !== "cancelled");
+  const prepTimes = operational.map((sale) => durationMinutes(sale.productionStartedAt, sale.readyAt)).filter((minutes) => minutes !== null);
   const avgPrepMinutes = prepTimes.length > 0 ? round2(prepTimes.reduce((a, m) => a + m, 0) / prepTimes.length) : null;
 
-  const fulfillTimes = inRangeAll.filter((s) => s.completedAt).map((s) => (new Date(s.completedAt) - new Date(s.date)) / 60000);
+  const fulfillTimes = operational.map((sale) => durationMinutes(sale.date, sale.completedAt)).filter((minutes) => minutes !== null);
   const avgFulfillMinutes = fulfillTimes.length > 0 ? round2(fulfillTimes.reduce((a, m) => a + m, 0) / fulfillTimes.length) : null;
 
   const active = (sales || []).filter((s) => s.status !== "cancelled" && (s.fulfillmentStatus || "Completed") !== "Completed");
@@ -10033,14 +10128,16 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
   const [productSort, setProductSort] = useState("revenue"); // "revenue" | "qty"
   const canFinance = can ? can("viewFinancials") : true;
 
-  const customRangeInvalid = rangeId === "custom" && customStart && customEnd && parseLocalDate(customStart).getTime() > parseLocalDate(customEnd).getTime();
+  const validDateInput = isValidCalendarDate;
+  const customRangeInvalid = rangeId === "custom" && (!validDateInput(customStart) || !validDateInput(customEnd) || parseLocalDate(customStart).getTime() > parseLocalDate(customEnd).getTime());
   const range = customRangeInvalid ? getDateRange("today") : getDateRange(rangeId, customStart, customEnd);
-  // Preserves the exact P&L formula already used (revenue/COGS/gross/net) — only the source
-  // range selection changed, never the accounting logic itself.
+  // P&L recognizes net sales before tax. Collected tax is shown separately because it is a
+  // liability, while COGS and operating expenses continue to drive gross and net profit.
   const rSales = filterSalesByRange(sales, range);
   const rExpenses = filterExpensesByRange(expenses, range);
 
-  const revenue = round2(rSales.reduce((a, s) => a + s.total, 0));
+  const revenue = round2(rSales.reduce((a, s) => a + saleNetRevenue(s), 0));
+  const taxCollected = round2(rSales.reduce((a, s) => a + (Number.isFinite(Number(s.tax)) ? Number(s.tax) : 0), 0));
   const cogs = round2(rSales.reduce((a, s) => a + s.items.reduce((x, i) => x + i.cost * i.qty, 0), 0));
   const grossProfit = round2(revenue - cogs);
   const grossMargin = revenue ? round2((grossProfit / revenue) * 100) : 0;
@@ -10074,10 +10171,11 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
 
   const fmtDelta = (pct) => pct === null ? "New activity" : `${pct > 0 ? "+" : ""}${pct}%`;
   const deltaColor = (pct) => pct === null ? (dark ? C.textMutedDark : C.textMutedLight) : pct > 0 ? C.lime : pct < 0 ? "#FF6B85" : (dark ? C.textMutedDark : C.textMutedLight);
+  const displayedProducts = canFinance ? (productSort === "revenue" ? productPerf.byRevenue : productPerf.byQty) : productPerf.byQty;
 
   const exportCSV = () => {
     downloadCSV("nexalvo-pl-report.csv", ["Metric", "Value"], [
-      ["Revenue", revenue], ["COGS", cogs], ["Gross Profit", grossProfit], ["Gross Margin %", grossMargin],
+      ["Net Sales (excluding tax)", revenue], ["Tax Collected", taxCollected], ["COGS", cogs], ["Gross Profit", grossProfit], ["Gross Margin %", grossMargin],
       ["Operating Expenses", opEx], ["Net Profit", netProfit], ["Net Margin %", netMargin],
     ]);
     showToast("CSV exported");
@@ -10121,8 +10219,8 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
 
   return (
     <div className="pb-6">
-      <SectionHeader dark={dark} title={translateUI("Reports")} sub={translateUI("Profit & Loss and business performance")}
-        action={<GhostButton dark={dark} onClick={exportCSV}>{translateUI("Export P&L CSV")}</GhostButton>} />
+      <SectionHeader dark={dark} title={translateUI("Reports")} sub={translateUI(canFinance ? "Profit & Loss and business performance" : "Operational performance")}
+        action={canFinance ? <GhostButton dark={dark} onClick={exportCSV}>{translateUI("Export P&L CSV")}</GhostButton> : undefined} />
 
       <div className="flex gap-2 mb-2 flex-wrap">
         {REPORT_RANGE_PRESETS.map((p) => (
@@ -10139,39 +10237,47 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
         </div>
       )}
       {customRangeInvalid && (
-        <div className="text-xs font-semibold mb-3 px-3 py-2 rounded-xl" style={{ background: "#3A0F1E", color: "#FF6B85" }}>{translateUI("Start date must be on or before end date. Showing Today until this is corrected.")}</div>
+        <div className="text-xs font-semibold mb-3 px-3 py-2 rounded-xl" style={{ background: "#3A0F1E", color: "#FF6B85" }}>{translateUI("Enter valid start and end dates, with start on or before end. Showing Today until this is corrected.")}</div>
       )}
       <div className="text-xs mb-4" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>
-        {dateStr(range.start.toISOString())} – {dateStr(range.end.toISOString())}
+        {dateStrLocal(localDateStr(range.start))} – {dateStrLocal(localDateStr(range.end))}
       </div>
 
       <Card dark={dark} className="mb-4">
         <div className="font-bold text-sm mb-3" style={{ color: dark ? C.white : C.black }}>{translateUI("Sales Performance")}</div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {canFinance && (
           <div>
             <div className="text-[10px] font-semibold" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("REVENUE")}</div>
             <div className="text-lg font-extrabold" style={{ color: dark ? C.white : C.black }}>{fmtMoney(salesCmp.current.totalRevenue)}</div>
             <div className="text-xs font-semibold" style={{ color: deltaColor(salesCmp.revenueChangePct) }}>{fmtDelta(salesCmp.revenueChangePct)}{" "}{translateUI("vs prior period")}</div>
           </div>
+          )}
           <div>
             <div className="text-[10px] font-semibold" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("ORDERS")}</div>
             <div className="text-lg font-extrabold" style={{ color: dark ? C.white : C.black }}>{salesCmp.current.orders}</div>
             <div className="text-xs font-semibold" style={{ color: deltaColor(salesCmp.ordersChangePct) }}>{fmtDelta(salesCmp.ordersChangePct)}{" "}{translateUI("vs prior period")}</div>
           </div>
+          {canFinance && (
           <div>
             <div className="text-[10px] font-semibold" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("AVG ORDER VALUE")}</div>
             <div className="text-lg font-extrabold" style={{ color: dark ? C.white : C.black }}>{salesCmp.current.avgOrderValue !== null ? fmtMoney(salesCmp.current.avgOrderValue) : "—"}</div>
           </div>
+          )}
+          {canFinance && (
           <div>
             <div className="text-[10px] font-semibold" style={{ color: dark ? C.textMutedDark : C.textMutedLight }}>{translateUI("DISCOUNTS")}</div>
             <div className="text-lg font-extrabold" style={{ color: dark ? C.white : C.black }}>{fmtMoney(salesCmp.current.discounts)}</div>
           </div>
+          )}
         </div>
       </Card>
 
+      {canFinance && (
       <Card dark={dark} className="mb-4">
         <div className="font-bold text-sm mb-3" style={{ color: dark ? C.white : C.black }}>{translateUI("Profit & Loss")}</div>
-        <Row dark={dark} label={translateUI("Revenue")} value={fmtMoney(revenue)} />
+        <Row dark={dark} label={translateUI("Net Sales (excluding tax)")} value={fmtMoney(revenue)} />
+        <Row dark={dark} label={translateUI("Tax Collected")} value={fmtMoney(taxCollected)} />
         <Row dark={dark} label={translateUI("Cost of Goods Sold")} value={`-${fmtMoney(cogs)}`} />
         <div className="h-px my-2" style={{ background: dark ? C.borderDark : C.borderLight }} />
         <Row dark={dark} label={translateUI("Gross Profit")} value={fmtMoney(grossProfit)} bold />
@@ -10181,14 +10287,18 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
         <Row dark={dark} label={translateUI("Net Profit")} value={fmtMoney(netProfit)} bold />
         <Row dark={dark} label={translateUI("Net Margin")} value={fmtPct(netMargin)} />
       </Card>
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
         <StatCard dark={dark} label={translateUI("Orders")} value={rSales.length} icon={ShoppingCart} accent={C.lime} />
+        {canFinance && <>
         <StatCard dark={dark} label={translateUI("Avg Ticket")} value={fmtMoney(rSales.length ? round2(revenue / rSales.length) : 0)} icon={BarChart2} accent={C.yellow} />
         <StatCard dark={dark} label={translateUI("Inventory Value")} value={fmtMoney(inventoryValue)} icon={Boxes} accent={C.purpleGlow} />
         <StatCard dark={dark} label={translateUI("Waste Cost")} value={fmtMoney(waste)} icon={AlertTriangle} accent={"#FF6B85"} />
+        </>}
       </div>
 
+      {canFinance && (
       <Card dark={dark} className="mb-4">
         <div className="font-bold text-sm mb-3" style={{ color: dark ? C.white : C.black }}>{translateUI("Revenue Trend")}{" "}{trend.bucketType === "day" ? translateUI("(Daily)") : trend.bucketType === "week" ? translateUI("(Weekly)") : translateUI("(Monthly)")}</div>
         {trend.points.length === 0 ? <EmptyState dark={dark} title={translateUI("No data available for this period")} /> : (
@@ -10202,30 +10312,31 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
           </div>
         )}
       </Card>
+      )}
 
       <div className="grid md:grid-cols-2 gap-4 mb-4">
         <Card dark={dark}>
           <div className="flex items-center justify-between mb-2">
             <div className="font-bold text-sm" style={{ color: dark ? C.white : C.black }}>{translateUI("Top Products")}</div>
-            <div className="flex gap-1">
+            {canFinance && <div className="flex gap-1">
               {[["revenue", "Revenue"], ["qty", "Qty"]].map(([id, label]) => (
                 <button key={id} onClick={() => setProductSort(id)} className="px-2 py-1 rounded-full text-[10px] font-bold"
                   style={{ background: productSort === id ? C.lime : "transparent", color: productSort === id ? C.black : (dark ? C.textMutedDark : C.textMutedLight), border: `1px solid ${dark ? C.borderDark : C.borderLight}` }}>
                   {translateUI(label)}
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
-          <GhostButton dark={dark} style={{ padding: "4px 10px", fontSize: 11, marginBottom: 8 }} onClick={exportProducts}>{translateUI("Export CSV")}</GhostButton>
-          {(productSort === "revenue" ? productPerf.byRevenue : productPerf.byQty).length === 0 ? <EmptyState dark={dark} title={translateUI("No sales in this range")} /> :
-            (productSort === "revenue" ? productPerf.byRevenue : productPerf.byQty).slice(0, 10).map((p) => (
-              <ListRow key={p.productId} dark={dark} title={p.name} subtitle={`${p.qty} units · ${fmtPct(p.pctOfSales)} of sales`} right={fmtMoney(p.revenue)} />
+          {canFinance && <GhostButton dark={dark} style={{ padding: "4px 10px", fontSize: 11, marginBottom: 8 }} onClick={exportProducts}>{translateUI("Export CSV")}</GhostButton>}
+          {displayedProducts.length === 0 ? <EmptyState dark={dark} title={translateUI("No sales in this range")} /> :
+            displayedProducts.slice(0, 10).map((p) => (
+              <ListRow key={p.productId} dark={dark} title={p.name} subtitle={canFinance ? `${p.qty} units · ${fmtPct(p.pctOfSales)} of sales` : `${p.qty} units`} right={canFinance ? fmtMoney(p.revenue) : `${p.qty} units`} />
             ))}
         </Card>
         <Card dark={dark}>
           <div className="font-bold text-sm mb-2" style={{ color: dark ? C.white : C.black }}>{translateUI("Sales by Channel")}</div>
           {channelPerf.length === 0 ? <EmptyState dark={dark} title={translateUI("No data available for this period")} /> : channelPerf.map((c) => (
-            <ListRow key={c.key} dark={dark} title={c.key} subtitle={`${c.orders} orders · avg ${c.avgOrderValue !== null ? fmtMoney(c.avgOrderValue) : "—"}`} right={fmtMoney(c.revenue)} rightSub={fmtPct(c.pctOfSales)} />
+            <ListRow key={c.key} dark={dark} title={c.key} subtitle={canFinance ? `${c.orders} orders · avg ${c.avgOrderValue !== null ? fmtMoney(c.avgOrderValue) : "—"}` : undefined} right={canFinance ? fmtMoney(c.revenue) : `${c.orders} orders`} rightSub={canFinance ? fmtPct(c.pctOfSales) : undefined} />
           ))}
         </Card>
       </div>
@@ -10234,28 +10345,28 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
         <Card dark={dark}>
           <div className="font-bold text-sm mb-2" style={{ color: dark ? C.white : C.black }}>{translateUI("Sales by Location")}</div>
           {locationPerf.length === 0 ? <EmptyState dark={dark} title={translateUI("No data available for this period")} /> : locationPerf.map((l) => (
-            <ListRow key={l.key} dark={dark} title={l.key} subtitle={`${l.orders} orders`} right={fmtMoney(l.revenue)} rightSub={fmtPct(l.pctOfSales)} />
+            <ListRow key={l.key} dark={dark} title={l.key} subtitle={canFinance ? `${l.orders} orders` : undefined} right={canFinance ? fmtMoney(l.revenue) : `${l.orders} orders`} rightSub={canFinance ? fmtPct(l.pctOfSales) : undefined} />
           ))}
         </Card>
         <Card dark={dark}>
           <div className="flex items-center justify-between mb-2">
             <div className="font-bold text-sm" style={{ color: dark ? C.white : C.black }}>{translateUI("Payment Methods")}</div>
-            <GhostButton dark={dark} style={{ padding: "4px 10px", fontSize: 11 }} onClick={exportPayments}>{translateUI("Export CSV")}</GhostButton>
+            {canFinance && <GhostButton dark={dark} style={{ padding: "4px 10px", fontSize: 11 }} onClick={exportPayments}>{translateUI("Export CSV")}</GhostButton>}
           </div>
           {paymentPerf.length === 0 ? <EmptyState dark={dark} title={translateUI("No data available for this period")} /> : paymentPerf.map((p) => (
-            <ListRow key={p.key} dark={dark} title={p.key} subtitle={`${p.orders} transactions`} right={fmtMoney(p.revenue)} rightSub={fmtPct(p.pctOfSales)} />
+            <ListRow key={p.key} dark={dark} title={p.key} subtitle={canFinance ? `${p.orders} transactions` : undefined} right={canFinance ? fmtMoney(p.revenue) : `${p.orders} transactions`} rightSub={canFinance ? fmtPct(p.pctOfSales) : undefined} />
           ))}
         </Card>
       </div>
 
-      <Card dark={dark} className="mb-4">
+      {canFinance && <Card dark={dark} className="mb-4">
         <div className="font-bold text-sm mb-3" style={{ color: dark ? C.white : C.black }}>{translateUI("Discounts")}</div>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <StatCard dark={dark} label={translateUI("Total Discounted")} value={fmtMoney(discountA.totalDiscount)} />
           <StatCard dark={dark} label={translateUI("Discounted Orders")} value={discountA.discountedOrders} />
           <StatCard dark={dark} label={translateUI("Avg per Order")} value={discountA.avgDiscountPerOrder !== null ? fmtMoney(discountA.avgDiscountPerOrder) : "—"} />
         </div>
-      </Card>
+      </Card>}
 
       {canFinance && (
       <div className="grid md:grid-cols-2 gap-4 mb-4">
@@ -10318,7 +10429,7 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
 
       <Card dark={dark} className="mb-4">
         <div className="font-bold text-sm mb-3" style={{ color: dark ? C.white : C.black }}>{translateUI("Inventory & Procurement")}</div>
-        <div className="grid grid-cols-3 gap-3 mb-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
           <StatCard dark={dark} label={translateUI("Out of Stock")} value={invSummary.outOfStock} accent={"#FF6B85"} />
           <StatCard dark={dark} label={translateUI("Critical")} value={invSummary.critical} accent={"#FF6B85"} />
           <StatCard dark={dark} label={translateUI("Low Stock")} value={invSummary.low} accent={C.yellow} />
@@ -10336,7 +10447,7 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
 
       <Card dark={dark} className="mb-4">
         <div className="font-bold text-sm mb-3" style={{ color: dark ? C.white : C.black }}>{translateUI("Orders & Production")}</div>
-        <div className="grid grid-cols-3 gap-3 mb-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
           <StatCard dark={dark} label={translateUI("Received")} value={orderA.received} />
           <StatCard dark={dark} label={translateUI("Completed")} value={orderA.completed} />
           <StatCard dark={dark} label={translateUI("Cancelled")} value={orderA.cancelled} />
@@ -10356,7 +10467,7 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
             <div className="font-bold text-sm" style={{ color: dark ? C.white : C.black }}>{translateUI("Labor")}</div>
             <GhostButton dark={dark} style={{ padding: "4px 10px", fontSize: 11 }} onClick={exportLabor}>{translateUI("Export CSV")}</GhostButton>
           </div>
-          <div className="grid grid-cols-3 gap-3 mb-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
             <StatCard dark={dark} label={translateUI("Worked Hours")} value={laborA.totalWorkedHours} />
             <StatCard dark={dark} label={translateUI("Employees Worked")} value={laborA.byEmployee.length} />
             <StatCard dark={dark} label={translateUI("Currently Clocked In")} value={laborA.employeesClockedIn} />
@@ -10374,7 +10485,7 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
         </Card>
       )}
 
-      {purchaseOrders && (
+      {canFinance && purchaseOrders && (
         <Card dark={dark} className="mb-4">
           <div className="font-bold text-sm mb-2" style={{ color: dark ? C.white : C.black }}>{translateUI("Purchases by Supplier")}</div>
           {(() => {
@@ -10391,7 +10502,7 @@ function ReportsView({ dark, sales, expenses, inventory, wasteTx, purchaseOrders
         </Card>
       )}
 
-      {purchaseOrders && (
+      {canFinance && purchaseOrders && (
         <Card dark={dark}>
           <div className="font-bold text-sm mb-2" style={{ color: dark ? C.white : C.black }}>{translateUI("Outstanding Payables")}</div>
           {(() => {
@@ -10456,10 +10567,14 @@ function SettingsView({ dark, settings, setSettings, settingsUnavailable, users,
     // that fallback must never be written back over the tenant's actual configuration. This is
     // the one and only place a save is blocked; nothing else in this component changes.
     if (settingsUnavailable) { showToast("Settings could not be loaded — saving is disabled until this is resolved. Try reloading the page.", "danger"); return; }
+    const validation = validateBusinessSettings(form);
+    if (!validation.ok) { showToast(validation.error, "danger"); return; }
     setSubmitting(true);
     try {
-      await setSettings(form);
-      await logAudit(auditLog, setAuditLog, currentUser, "Settings Updated", `Tax ${form.taxEnabled ? form.taxRate + "%" : "disabled"} · Negative inventory ${form.allowNegativeInventory ? "allowed" : "blocked"}`);
+      const safe = validation.value;
+      await setSettings(safe);
+      setForm(safe);
+      await logAudit(auditLog, setAuditLog, currentUser, "Settings Updated", `Tax ${safe.taxEnabled ? safe.taxRate + "%" : "disabled"} · Timezone ${safe.timezone} · Negative inventory ${safe.allowNegativeInventory ? "allowed" : "blocked"}`);
       showToast("Settings saved");
     } catch (e) {
       showToast(e?.message || "Could not save settings.", e?.rpcSucceeded ? "good" : "danger");
@@ -10488,6 +10603,12 @@ function SettingsView({ dark, settings, setSettings, settingsUnavailable, users,
               {Object.keys(CURRENCY_SYMBOLS).map((c) => <option key={c} value={c}>{translateUI(c)} ({CURRENCY_SYMBOLS[c]})</option>)}
             </Select>
           </Field>
+          <Field dark={dark} label={translateUI("Business Timezone")}>
+            <Select dark={dark} value={form.timezone || "America/New_York"} onChange={(e) => setForm({ ...form, timezone: e.target.value })}>
+              {!BUSINESS_TIMEZONES.includes(form.timezone) && isValidTimezone(form.timezone) && <option value={form.timezone}>{form.timezone}</option>}
+              {BUSINESS_TIMEZONES.map((timezone) => <option key={timezone} value={timezone}>{timezone}</option>)}
+            </Select>
+          </Field>
         </Card>
 
         <Card dark={dark} className="mb-4">
@@ -10496,7 +10617,7 @@ function SettingsView({ dark, settings, setSettings, settingsUnavailable, users,
             <input type="checkbox" checked={form.taxEnabled} onChange={(e) => setForm({ ...form, taxEnabled: e.target.checked })} />
             <span className="text-sm font-semibold" style={{ color: dark ? C.white : C.black }}>{translateUI("Enable tax on sales")}</span>
           </div>
-          <Field dark={dark} label={translateUI("Tax Rate (%)")}><Input dark={dark} type="number" min="0" step="0.01" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: Math.max(0, Number(e.target.value)) })} /></Field>
+          <Field dark={dark} label={translateUI("Tax Rate (%)")}><Input dark={dark} type="number" min="0" max="100" step="0.01" value={form.taxRate} onChange={(e) => setForm({ ...form, taxRate: e.target.value })} /></Field>
         </Card>
 
         <Card dark={dark} className="mb-4">
