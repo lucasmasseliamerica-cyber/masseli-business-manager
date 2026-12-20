@@ -1,0 +1,37 @@
+{
+  "result": "PASS",
+  "new_local_postgres_checks": [
+    "Captured stock functions compile with the captured numeric scales and private movement-helper execution",
+    "Competing 0.039 losses on 0.053 stock serialize to one loss, one movement and a 0.014 balance",
+    "Transfer and loss competing for the same source preserve total stock and deny the stale loss",
+    "Opposite-direction concurrent transfers finish without deadlock, conserve stock and retain two linked pairs",
+    "Absolute count waiting behind a transfer computes its 0.007 delta from the locked updated balance",
+    "Insufficient transfer rolls back destination-row provisioning and creates no partial ledger",
+    "Injected local incoming-leg failure rolls back both balances, weighted cost updates and the outgoing ledger",
+    "Denied local role, foreign destination and direct internal-helper execution cannot mutate this fixture"
+  ],
+  "captured_production_fingerprints": [
+    {
+      "name": "fn_adjust_inventory_count",
+      "md5": "ce5f2ab5348165439c90212c1f5f90ce"
+    },
+    {
+      "name": "fn_record_inventory_movement",
+      "md5": "27bb16e1ab20acc78ef5bb2f25eb9c04"
+    },
+    {
+      "name": "fn_record_waste",
+      "md5": "185a854265f9f345b44c96ce31aa3485"
+    },
+    {
+      "name": "fn_transfer_inventory",
+      "md5": "220be0af82a92406b8f141ab3cb279d7"
+    }
+  ],
+  "remote_connections": 0,
+  "remote_business_operations": 0,
+  "remote_sql_changes": 0,
+  "c1_cycle_repeated": false,
+  "c2_seed_or_attempt_replayed": false,
+  "auth_scope": "Local PostgreSQL roles and identity stubs only; Supabase Auth, RLS and real operator acceptance remain pending."
+}

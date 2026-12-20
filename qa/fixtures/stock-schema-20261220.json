@@ -1,0 +1,470 @@
+[
+  {
+    "table_name": "inventory_items",
+    "column_name": "id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "gen_random_uuid()",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "business_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "name",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "sku",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "category",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "unit",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "min_qty",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 3,
+    "column_default": "0",
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "max_qty",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 3,
+    "column_default": "0",
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "supplier_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "expires_at",
+    "data_type": "timestamp with time zone",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "notes",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "active",
+    "data_type": "boolean",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "true",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "now()",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_items",
+    "column_name": "updated_at",
+    "data_type": "timestamp with time zone",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "now()",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_stock",
+    "column_name": "id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "gen_random_uuid()",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_stock",
+    "column_name": "inventory_item_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_stock",
+    "column_name": "location_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_stock",
+    "column_name": "qty",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 3,
+    "column_default": "0",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_stock",
+    "column_name": "avg_cost_per_unit",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 4,
+    "column_default": "0",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_stock",
+    "column_name": "last_purchase_cost",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 4,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_stock",
+    "column_name": "last_purchase_date",
+    "data_type": "timestamp with time zone",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_stock",
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "now()",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_stock",
+    "column_name": "updated_at",
+    "data_type": "timestamp with time zone",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "now()",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "gen_random_uuid()",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "business_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "inventory_item_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "location_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "type",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "qty_change",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 3,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "unit",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "unit_cost",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 4,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "total_cost",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 2,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "sale_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "purchase_order_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "related_transaction_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "prev_avg_cost",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 4,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "new_avg_cost",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 4,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "note",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "created_by",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "inventory_transactions",
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "now()",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "gen_random_uuid()",
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "business_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "inventory_item_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "location_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "qty",
+    "data_type": "numeric",
+    "numeric_precision": 12,
+    "numeric_scale": 3,
+    "column_default": null,
+    "is_nullable": "NO"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "unit",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "reason",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "cost",
+    "data_type": "numeric",
+    "numeric_precision": 10,
+    "numeric_scale": 2,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "notes",
+    "data_type": "text",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "inventory_transaction_id",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "created_by",
+    "data_type": "uuid",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": null,
+    "is_nullable": "YES"
+  },
+  {
+    "table_name": "waste_transactions",
+    "column_name": "created_at",
+    "data_type": "timestamp with time zone",
+    "numeric_precision": null,
+    "numeric_scale": null,
+    "column_default": "now()",
+    "is_nullable": "NO"
+  }
+]
