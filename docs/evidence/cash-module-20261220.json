@@ -1,0 +1,17 @@
+{
+  "result": "PASS",
+  "new_module_checks": [
+    "cash amounts require explicit finite cents within the numeric(10,2) contract",
+    "open receipt accepts an existing register without replacing its recorded opening cash",
+    "idempotent close receipt preserves the original actual and expected amounts",
+    "withdrawal and safe-drop receipts bind register, movement sign, category, amount and reason",
+    "unrelated, malformed and incomplete cash receipts cannot confirm a write",
+    "lost, timeout and server-error cash replies mark uncertainty exactly once with no retry",
+    "definite server rejection stays rejected without an uncertain commit",
+    "missing tenant or location context prevents sending before network access",
+    "confirmed cash receipt is returned after exactly one request"
+  ],
+  "network_requests": 0,
+  "real_financial_operations": 0,
+  "accepted_cash_cycle_repeated": false
+}

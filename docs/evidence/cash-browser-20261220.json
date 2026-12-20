@@ -1,0 +1,20 @@
+{
+  "result": "PASS",
+  "new_browser_checks": [
+    "actual withdrawal form retains the reserved-category cash expense and confirms one correctly bound movement",
+    "actual drop form retains the reserved-category cash expense and confirms one correctly bound movement",
+    "lost: cash form freezes the unknown movement and shared transport blocks another send after reopening",
+    "503: cash form freezes the unknown movement and shared transport blocks another send after reopening",
+    "truncated: cash form freezes the unknown movement and shared transport blocks another send after reopening",
+    "wrong: cash form freezes the unknown movement and shared transport blocks another send after reopening",
+    "confirmed safe drop with failed refresh is reported as saved without another financial request",
+    "incomplete opening receipt cannot be presented as a confirmed open or sent twice",
+    "foreign closing receipt stays unconfirmed instead of showing a balanced close",
+    "closing preview and receipt include an expense whose category equals the opening label",
+    "cash movement rejects sub-cent input before sending"
+  ],
+  "untargeted_functions_preserved": 188,
+  "external_requests": 0,
+  "real_financial_operations": 0,
+  "accepted_cash_c1_c2_cycles_repeated": 0
+}

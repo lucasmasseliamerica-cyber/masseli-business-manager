@@ -1,0 +1,14 @@
+{
+  "file": "20261220160405_cash_register_balance_integrity.sql",
+  "sha256": "8351aa9f1b92569d65b600536ec2a478403fb056b62b493f266a350373e1f9df",
+  "functions": 3,
+  "ledger_writes": 0,
+  "acl_changes": 0,
+  "source_note": "Open and close reuse captured TEST definitions; movement changes only the cash sum predicate.",
+  "newline_format": "LF, matching the successful local PostgreSQL parser input",
+  "cli_generated_file": "20261220155519_cash_register_balance_integrity.sql",
+  "hosted_versions": {
+    "test": "20261220160233",
+    "production": "20261220160405"
+  }
+}
