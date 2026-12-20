@@ -1,0 +1,158 @@
+[
+  {
+    "name": "CURRENCY_SYMBOLS",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": true,
+    "accepted_length": 93,
+    "published_length": 93
+  },
+  {
+    "name": "BUSINESS_TIMEZONES",
+    "accepted_present": true,
+    "published_present": false,
+    "identical": false,
+    "accepted_length": 195
+  },
+  {
+    "name": "SETTINGS_LIST_MAP",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": true,
+    "accepted_length": 225,
+    "published_length": 225
+  },
+  {
+    "name": "validateBusinessSettings",
+    "accepted_present": true,
+    "published_present": false,
+    "identical": false,
+    "accepted_length": 1474
+  },
+  {
+    "name": "setActiveTimezone",
+    "accepted_present": true,
+    "published_present": false,
+    "identical": false,
+    "accepted_length": 112
+  },
+  {
+    "name": "localDateStr",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 321,
+    "published_length": 183
+  },
+  {
+    "name": "dateStr",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 194,
+    "published_length": 171
+  },
+  {
+    "name": "timeStr",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 144,
+    "published_length": 117
+  },
+  {
+    "name": "useSupabaseBusinessSettings",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 4182,
+    "published_length": 4077
+  },
+  {
+    "name": "SettingsView",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 9468,
+    "published_length": 8575
+  },
+  {
+    "name": "ReportsView",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 30516,
+    "published_length": 29293
+  },
+  {
+    "name": "saleNetRevenue",
+    "accepted_present": true,
+    "published_present": false,
+    "identical": false,
+    "accepted_length": 406
+  },
+  {
+    "name": "getSalesAnalytics",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 693,
+    "published_length": 782
+  },
+  {
+    "name": "getProductPerformance",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 1038,
+    "published_length": 773
+  },
+  {
+    "name": "getCustomerAnalytics",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 1926,
+    "published_length": 1448
+  },
+  {
+    "name": "getOrderAnalytics",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 1937,
+    "published_length": 1611
+  },
+  {
+    "name": "getCashRegisterAnalytics",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": true,
+    "accepted_length": 964,
+    "published_length": 964
+  },
+  {
+    "name": "renderCustomerReceiptBody",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 3219,
+    "published_length": 2877
+  },
+  {
+    "name": "renderKitchenTicketBody",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": true,
+    "accepted_length": 1182,
+    "published_length": 1182
+  },
+  {
+    "name": "renderPaymentReceiptBody",
+    "accepted_present": true,
+    "published_present": true,
+    "identical": false,
+    "accepted_length": 1336,
+    "published_length": 1046
+  }
+]
