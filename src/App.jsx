@@ -1,3 +1,4 @@
+import { readCompleteCollection, readRelatedCollection } from "./historyReads.js";
 import { parseCashAmount, isCashRpc, sendCashRpc } from "./cashOperations.js";
 import { roundStockQty, parseStockQuantity, isStockRpc, sendStockRpc, validTransferAuditReceipt } from "./stockOperations.js";
 import { validateInventoryDraft, inventoryCatalogPatch, sendInventoryCatalogWrite } from "./inventoryCatalog.js";
@@ -2327,6 +2328,12 @@ const supabaseRest = {
     if (readRpc && !Array.isArray(body)) throw new Error("The protected collection could not be confirmed. Refresh before continuing.");
     return body;
   },
+  async selectAll(table, query = "") {
+    return readCompleteCollection(query, (pageQuery) => this.select(table, pageQuery));
+  },
+  async selectRelated(table, column, ids, query = "") {
+    return readRelatedCollection(column, ids, query, (pageQuery) => this.select(table, pageQuery));
+  },
   async upsert(table, rows, onConflict = "id") {
     const res = await supabaseFetch(`/rest/v1/${table}?on_conflict=${onConflict}`, {
       method: "POST",
@@ -2611,7 +2618,7 @@ function useSupabaseArrayCollection(table, businessId, fromDb, toDb, { missing =
 
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); previousRef.current = []; return []; }
-    const rows = await supabaseRest.select(table, `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc`);
+    const rows = await supabaseRest.selectAll(table, `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc`);
     const mapped = (rows || []).map(fromDb);
     previousRef.current = mapped;
     writeBlockedRef.current = false;
@@ -2625,7 +2632,7 @@ function useSupabaseArrayCollection(table, businessId, fromDb, toDb, { missing =
     if (!businessId) { setData([]); previousRef.current = []; return () => {}; }
     (async () => {
       try {
-        const rows = await supabaseRest.select(table, `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc`);
+        const rows = await supabaseRest.selectAll(table, `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc`);
         if (cancelled) return;
         const mapped = (rows || []).map(fromDb);
         previousRef.current = mapped;
@@ -2717,7 +2724,7 @@ function useSupabaseBusinessSettings(businessId, reportLoadError, clearLoadError
     if (!businessId) { const fallback = seedSettings(); setData(fallback); return fallback; }
     const [bizRows, listRows] = await Promise.all([
       supabaseRest.select("businesses", `select=*&id=eq.${encodeURIComponent(businessId)}&limit=1`),
-      supabaseRest.select("business_settings_lists", `select=*&business_id=eq.${encodeURIComponent(businessId)}&active=eq.true&order=sort_order.asc.nullslast,created_at.asc`),
+      supabaseRest.selectAll("business_settings_lists", `select=*&business_id=eq.${encodeURIComponent(businessId)}&active=eq.true&order=sort_order.asc.nullslast,created_at.asc`),
     ]);
     const b = bizRows?.[0];
     // Confirmed against production data: an authenticated user's business_id always has a
@@ -2753,7 +2760,7 @@ function useSupabaseBusinessSettings(businessId, reportLoadError, clearLoadError
     if (!validation.ok) throw new Error(validation.error);
     const safe = validation.value;
     await supabaseRest.updateOne("businesses", businessId, { name: safe.businessName, currency: safe.currency, tax_rate: safe.taxRate, tax_enabled: safe.taxEnabled !== false, allow_negative_inventory: !!safe.allowNegativeInventory, timezone: safe.timezone, updated_at: nowISO() });
-    const existing = await supabaseRest.select("business_settings_lists", `select=*&business_id=eq.${encodeURIComponent(businessId)}`);
+    const existing = await supabaseRest.selectAll("business_settings_lists", `select=*&business_id=eq.${encodeURIComponent(businessId)}`);
     for (const [appKey, dbType] of Object.entries(SETTINGS_LIST_MAP)) {
       const wanted = new Set((safe[appKey] || []).map(String));
       const current = (existing || []).filter((r) => r.list_type === dbType);
@@ -2783,10 +2790,10 @@ function useSupabaseProducts(businessId, reportLoadError, clearLoadError) {
 
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); previousRef.current = []; return []; }
-    const rows = await supabaseRest.select("products", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc`);
+    const rows = await supabaseRest.selectAll("products", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc`);
     const ids = (rows || []).map((r) => r.id);
     let recipes = [];
-    if (ids.length) recipes = await supabaseRest.select("product_recipes", `select=*&product_id=in.(${ids.join(",")})`);
+    if (ids.length) recipes = await supabaseRest.selectRelated("product_recipes", "product_id", ids, "select=*");
     const byProduct = new Map();
     for (const r of recipes || []) {
       if (!byProduct.has(r.product_id)) byProduct.set(r.product_id, []);
@@ -2898,10 +2905,10 @@ function useSupabaseInventory(businessId, locations, reportLoadError, clearLoadE
 
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); setTransactions([]); return []; }
-    const items = await supabaseRest.select("inventory_items", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc`);
+    const items = await supabaseRest.selectAll("inventory_items", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc`);
     const ids = (items || []).map((i) => i.id);
     let stock = [];
-    if (ids.length) stock = await supabaseRest.select("inventory_stock", `select=*&inventory_item_id=in.(${ids.join(",")})&order=created_at.asc`);
+    if (ids.length) stock = await supabaseRest.selectRelated("inventory_stock", "inventory_item_id", ids, "select=*&order=created_at.asc");
     const stockByItem = new Map();
     for (const st of stock || []) if (!stockByItem.has(st.inventory_item_id)) stockByItem.set(st.inventory_item_id, st);
     const mapped = (items || []).map((i) => {
@@ -2915,7 +2922,7 @@ function useSupabaseInventory(businessId, locations, reportLoadError, clearLoadE
         expiresAt: i.expires_at || "", notes: i.notes || "", active: i.active !== false,
       };
     });
-    const txRows = await supabaseRest.select("inventory_transactions", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc&limit=500`);
+    const txRows = await supabaseRest.selectAll("inventory_transactions", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc&limit=500`);
     setTransactions((txRows || []).map((t) => ({
       id: t.id, date: t.created_at, itemId: t.inventory_item_id, type: inventoryTxTypeLabel(t.type), qty: Number(t.qty_change || 0),
       unit: t.unit || "", unitCost: t.unit_cost == null ? null : Number(t.unit_cost), totalCost: t.total_cost == null ? null : Number(t.total_cost),
@@ -3080,10 +3087,10 @@ function useSupabaseSales(businessId, locations, reportLoadError, clearLoadError
 
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); return []; }
-    const rows = await supabaseRest.select("sales", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=sale_date.desc&limit=500`);
+    const rows = await supabaseRest.selectAll("sales", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=sale_date.desc&limit=500`);
     const ids = (rows || []).map((r) => r.id);
     let itemRows = [];
-    if (ids.length) itemRows = await supabaseRest.select("sale_items", `select=*&sale_id=in.(${ids.join(",")})`);
+    if (ids.length) itemRows = await supabaseRest.selectRelated("sale_items", "sale_id", ids, "select=*");
     const bySale = new Map();
     for (const it of itemRows || []) {
       if (!bySale.has(it.sale_id)) bySale.set(it.sale_id, []);
@@ -3200,8 +3207,8 @@ function useSupabaseLoyalty(businessId, reportLoadError, clearLoadError) {
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setTransactions([]); setRewards([]); return { transactions: [], rewards: [] }; }
     const [txRows, rewardRows] = await Promise.all([
-      supabaseRest.select("loyalty_transactions", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc&limit=2000`),
-      supabaseRest.select("loyalty_rewards", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.asc`),
+      supabaseRest.selectAll("loyalty_transactions", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.desc&limit=2000`),
+      supabaseRest.selectAll("loyalty_rewards", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=created_at.asc`),
     ]);
     const mappedTx = (txRows || []).map((r) => ({
       id: r.id, customerId: r.customer_id, type: r.type, points: Number(r.points || 0), reason: r.reason || "",
@@ -3291,8 +3298,8 @@ function useSupabaseCashFlow(businessId, reportLoadError, clearLoadError) {
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); return []; }
     const [rows, paymentRows] = await Promise.all([
-      supabaseRest.select("cash_flow", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=transaction_date.desc&limit=1000`),
-      supabaseRest.select("purchase_order_payments", "select=*&order=paid_at.desc&limit=1000"),
+      supabaseRest.selectAll("cash_flow", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=transaction_date.desc&limit=1000`),
+      supabaseRest.selectAll("purchase_order_payments", "select=*&order=paid_at.desc&limit=1000"),
     ]);
     const poByPayment = Object.fromEntries((paymentRows || []).map((p) => [p.id, p.purchase_order_id]));
     const mapped = (rows || []).map((r) => ({
@@ -3318,7 +3325,7 @@ function useSupabaseExpenses(businessId, reloadCashFlow, reportLoadError, clearL
   const [data, setData] = useState(null);
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); return []; }
-    const rows = await supabaseRest.select("expenses", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=expense_date.desc&limit=500`);
+    const rows = await supabaseRest.selectAll("expenses", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=expense_date.desc&limit=500`);
     const mapped = (rows || []).map((r) => ({
       id: r.id, amount: Number(r.amount || 0), date: r.expense_date || r.created_at, category: r.category,
       vendor: r.vendor || "", paymentMethod: r.payment_method || "", locationId: r.location_id || "",
@@ -3390,13 +3397,13 @@ function useSupabasePurchases(businessId, reloadInventory, reloadCashFlow, repor
   const [data, setData] = useState(null);
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); return []; }
-    const pos = await supabaseRest.select("purchase_orders", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=order_date.desc&limit=500`);
+    const pos = await supabaseRest.selectAll("purchase_orders", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=order_date.desc&limit=500`);
     const ids = (pos || []).map((x) => x.id);
     let lines = [], payments = [];
     if (ids.length) {
       [lines, payments] = await Promise.all([
-        supabaseRest.select("purchase_order_items", `select=*&purchase_order_id=in.(${ids.join(",")})`),
-        supabaseRest.select("purchase_order_payments", `select=*&purchase_order_id=in.(${ids.join(",")})&order=paid_at.desc`),
+        supabaseRest.selectRelated("purchase_order_items", "purchase_order_id", ids, "select=*"),
+        supabaseRest.selectRelated("purchase_order_payments", "purchase_order_id", ids, "select=*&order=paid_at.desc"),
       ]);
     }
     const linesByPo = new Map(), paymentsByPo = new Map();
@@ -3588,7 +3595,7 @@ function useSupabaseCashRegisters(businessId, reloadCashFlow, reportLoadError, c
   const [data, setData] = useState(null);
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); return []; }
-    const rows = await supabaseRest.select("cash_registers", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=opened_at.desc&limit=250`);
+    const rows = await supabaseRest.selectAll("cash_registers", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=opened_at.desc&limit=250`);
     const mapped = (rows || []).map((r) => ({
       id: r.id, businessId: r.business_id, locationId: r.location_id, openedByUserId: r.opened_by || "", openedAt: r.opened_at,
       openingCash: Number(r.opening_cash || 0), status: r.status, closedByUserId: r.closed_by || "", closedAt: r.closed_at || "",
@@ -3673,7 +3680,7 @@ function useSupabaseAudit(businessId, reportLoadError, clearLoadError) {
   const [data, setData] = useState(null);
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); return []; }
-    const rows = await supabaseRest.select("audit_logs", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=occurred_at.desc&limit=1000`);
+    const rows = await supabaseRest.selectAll("audit_logs", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=occurred_at.desc&limit=1000`);
     const mapped = (rows || []).map((r) => ({ id:r.id, date:r.occurred_at, userId:r.user_id || "", userName:r.user_name_snapshot || "Unknown", role:r.role_snapshot || "", action:r.action, details:r.details || "" }));
     setData(mapped); clearLoadError?.("auditLog"); return mapped;
   }, [businessId, clearLoadError]);
@@ -3732,8 +3739,8 @@ function useSupabaseShifts(businessId, reportLoadError, clearLoadError) {
   const reload = useCallback(async () => {
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); return []; }
     const [shiftRows, breakRows] = await Promise.all([
-      supabaseRest.select("shifts", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=clock_in_at.desc&limit=1000`),
-      supabaseRest.select("shift_breaks", "select=*&order=started_at.asc&limit=3000"),
+      supabaseRest.selectAll("shifts", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=clock_in_at.desc&limit=1000`),
+      supabaseRest.selectAll("shift_breaks", "select=*&order=started_at.asc&limit=3000"),
     ]);
     const breaksByShift = new Map();
     for (const b of breakRows || []) { if (!breaksByShift.has(b.shift_id)) breaksByShift.set(b.shift_id,[]); breaksByShift.get(b.shift_id).push({id:b.id,startedAt:b.started_at,endedAt:b.ended_at}); }

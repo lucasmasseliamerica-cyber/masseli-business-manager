@@ -911,6 +911,8 @@ export const PORTUGUESE = {
   "REVERSED IN NEXALVO": "ESTORNADO NO NEXALVO",
   "RECORDED IN NEXALVO": "REGISTRADO NO NEXALVO",
   "This receipt records the NEXALVO entry. It does not confirm a charge or refund by a payment processor.": "Este recibo registra o lançamento no NEXALVO. Ele não confirma uma cobrança ou um estorno pela operadora de pagamento.",
+  "The complete history could not be confirmed. Refresh before using totals.": "Não foi possível confirmar o histórico completo. Recarregue antes de usar os totais.",
+  "This history is larger than the screen can safely display.": "Este histórico é maior do que a tela consegue exibir com segurança.",
   "Refresh required": "É necessário recarregar",
   "Transferring…": "Transferindo…",
   "Item name is required.": "O nome do item é obrigatório.",

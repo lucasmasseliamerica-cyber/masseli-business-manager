@@ -1,0 +1,10 @@
+{
+  "result": "PASS",
+  "untargeted_functions_preserved": 190,
+  "read_hooks_changed_only_by_documented_read_adaptations": 12,
+  "existing_rest_methods_including_writes_preserved": 7,
+  "protected_read_endpoints_unchanged": true,
+  "sql_changes": 0,
+  "business_mutations_changed": false,
+  "accepted_tests_reexecuted": 0
+}
