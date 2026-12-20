@@ -1,3 +1,4 @@
+import { parseCashAmount, isCashRpc, sendCashRpc } from "./cashOperations.js";
 import { roundStockQty, parseStockQuantity, isStockRpc, sendStockRpc, validTransferAuditReceipt } from "./stockOperations.js";
 import { validateInventoryDraft, inventoryCatalogPatch, sendInventoryCatalogWrite } from "./inventoryCatalog.js";
 import { creationScope, loadPendingCreation, performCreation, creationArgs, isCreationRpc, sendCreationRpc } from "./creationRequests.js";
@@ -1198,14 +1199,14 @@ function cashRegisterEntries(register, cashTx) {
   const start = new Date(register.openedAt).getTime();
   const end = register.closedAt ? new Date(register.closedAt).getTime() : Infinity;
   return (cashTx || []).filter((t) => {
-    if ((t.paymentMethod || "").toLowerCase() !== "cash") return false; // card/Zelle/Other never affect physical cash
-    if (t.category === CASH_REGISTER_CATEGORIES.OPENING) return false;
+    if ((t.paymentMethod || "").trim().toLowerCase() !== "cash") return false; // card/Zelle/Other never affect physical cash
+    if (t.ledgerType ? !["income", "expense"].includes(t.ledgerType) : t.category === CASH_REGISTER_CATEGORIES.OPENING) return false;
 
     // Supabase cash-register RPCs stamp related_cash_register_id on every drawer movement.
     // Prefer that authoritative relationship because it is exactly what fn_close_cash_register
     // uses server-side. This keeps the live UI and the backend closing balance mathematically
     // identical and avoids losing movements because of timestamp/location mapping differences.
-    if (t.relatedCashRegisterId) return t.relatedCashRegisterId === register.id;
+    if (t.relatedCashRegisterId) return t.relatedCashRegisterId === register.id && t.locationId === register.locationId && (!t.businessId || !register.businessId || t.businessId === register.businessId);
 
     // Backward-compatible fallback for historical/legacy cash rows that predate the register FK.
     if ((t.locationId || null) !== (register.locationId || null)) return false;
@@ -1263,7 +1264,7 @@ async function openCashRegister({ locationId, openingCash, notes }, ctx) {
       // doOpen) would show a false "could not open" message that could mislead the user into
       // opening a second register for the same location.
       if (e?.rpcSucceeded) return { success: true, staleData: true, message: e.message };
-      return { success: false, error: e?.message || "Could not open cash register." };
+      return { success: false, error: e?.message || "Could not open cash register.", commitUncertain: !!e?.commitUncertain };
     }
   }
   const { cashRegisters, setCashRegisters, cashTx, persistCash, locations, currentUser, auditLog, setAuditLog } = ctx;
@@ -1297,7 +1298,7 @@ async function recordCashMovement({ registerId, movementType, amount, reason, no
       // CashRegisterModal.doMovement) would show a false "movement failed" message that could
       // mislead the user into recording the same movement again.
       if (e?.rpcSucceeded) return { success: true, staleData: true, message: e.message };
-      return { success: false, error: e?.message || "Could not record cash movement." };
+      return { success: false, error: e?.message || "Could not record cash movement.", commitUncertain: !!e?.commitUncertain };
     }
   }
   const { cashRegisters, cashTx, persistCash, locations, currentUser, auditLog, setAuditLog } = ctx;
@@ -1331,7 +1332,7 @@ async function closeCashRegister({ registerId, actualCash, differenceReason, not
       // `{ success: false }` — that would risk the user re-closing (or worse, re-entering a
       // different actual cash amount for) a register that is already correctly closed.
       if (e?.rpcSucceeded) return { success: true, staleData: true, message: e.message, register: e.register };
-      return { success: false, error: e?.message || "Could not close cash register." };
+      return { success: false, error: e?.message || "Could not close cash register.", commitUncertain: !!e?.commitUncertain };
     }
   }
   const { cashRegisters, setCashRegisters, cashTx, currentUser, auditLog, setAuditLog } = ctx;
@@ -2303,7 +2304,7 @@ const supabaseRest = {
   },
   // Provided for completeness (the eventual InventoryService cutover will need this), not called
   // by any live write path yet — that rerouting is explicitly deferred, see Finding F.
-  async rpc(fnName, args = {}) {
+  async rpc(fnName, args = {}, context = {}) {
     if (isCreationRpc(fnName)) return sendCreationRpc(fnName, args, {
       send: () => supabaseFetch("/rest/v1/rpc/" + fnName, { method: "POST", body: JSON.stringify(args) }),
       uncertain: _unconfirmedRpcWrite,
@@ -2312,6 +2313,10 @@ const supabaseRest = {
     });
     const harmless = ["current_business_id", "user_can", "fn_user_controls_employee", "fn_write_audit", "fn_reconcile_business_alerts"].includes(fnName);
     if (_unconfirmedRpcWrite && !harmless) { const error = new Error("A previous operation could not be confirmed. Refresh and check the history before making another change."); error.commitUncertain = true; throw error; }
+    if (isCashRpc(fnName)) return sendCashRpc(fnName, args, {
+      context, send: () => supabaseFetch("/rest/v1/rpc/" + fnName, { method: "POST", body: JSON.stringify(args) }),
+      onUnknown: (operation) => { _unconfirmedRpcWrite = operation; },
+    });
     if (isStockRpc(fnName)) return sendStockRpc(fnName, args, {
       send: () => supabaseFetch("/rest/v1/rpc/" + fnName, { method: "POST", body: JSON.stringify(args) }),
       onUnknown: (operation) => { _unconfirmedRpcWrite = operation; },
@@ -3217,7 +3222,7 @@ function useSupabaseCashFlow(businessId, reportLoadError, clearLoadError) {
       id: r.id, date: r.transaction_date || r.created_at, locationId: r.location_id || "",
       // Location is required by cashRegisterEntries so live register balances match the backend.
       // The UI treats the opening line as positive cash but excludes its category from register sums.
-      type: r.type === "opening_balance" ? "income" : r.type,
+      type: r.type === "opening_balance" ? "income" : r.type, ledgerType: r.type, businessId: r.business_id,
       category: r.category, amount: Number(r.amount || 0), paymentMethod: r.payment_method || "",
       description: r.description || "", relatedSaleId: r.sale_id || "", relatedExpenseId: r.expense_id || "",
       purchasePaymentId: r.purchase_order_payment_id || "", relatedPOId: poByPayment[r.purchase_order_payment_id] || "",
@@ -3508,7 +3513,7 @@ function useSupabaseCashRegisters(businessId, reloadCashFlow, reportLoadError, c
     if (!businessId || !supabaseAuth.hasSession()) { setData([]); return []; }
     const rows = await supabaseRest.select("cash_registers", `select=*&business_id=eq.${encodeURIComponent(businessId)}&order=opened_at.desc&limit=250`);
     const mapped = (rows || []).map((r) => ({
-      id: r.id, locationId: r.location_id, openedByUserId: r.opened_by || "", openedAt: r.opened_at,
+      id: r.id, businessId: r.business_id, locationId: r.location_id, openedByUserId: r.opened_by || "", openedAt: r.opened_at,
       openingCash: Number(r.opening_cash || 0), status: r.status, closedByUserId: r.closed_by || "", closedAt: r.closed_at || "",
       expectedCash: r.expected_cash == null ? null : Number(r.expected_cash), actualCash: r.actual_cash == null ? null : Number(r.actual_cash),
       difference: r.difference == null ? null : Number(r.difference), differenceReason: r.difference_reason || "", notes: r.notes || "", supabase: true,
@@ -3523,7 +3528,7 @@ function useSupabaseCashRegisters(businessId, reloadCashFlow, reportLoadError, c
     async open({ locationId, openingCash, notes }) {
       // fn_open_cash_register itself is NOT wrapped here — a failure there must keep throwing
       // normally, so the caller's existing "open failed" handling is unchanged.
-      const row = await supabaseRest.rpc("fn_open_cash_register", { p_business_id: businessId, p_location_id: locationId, p_opening_cash: Number(openingCash || 0), p_notes: notes || null });
+      const row = await supabaseRest.rpc("fn_open_cash_register", { p_business_id: businessId, p_location_id: locationId, p_opening_cash: parseCashAmount(openingCash, { allowZero: true }), p_notes: notes || null }, { businessId, locationId });
       try {
         await refreshBoth();
       } catch (e) {
@@ -3541,7 +3546,7 @@ function useSupabaseCashRegisters(businessId, reloadCashFlow, reportLoadError, c
     async movement({ registerId, movementType, amount, reason, notes }) {
       // fn_record_cash_movement itself is NOT wrapped here — a failure there must keep throwing
       // normally, so the caller's existing "movement failed" handling is unchanged.
-      const row = await supabaseRest.rpc("fn_record_cash_movement", { p_register_id: registerId, p_movement_type: movementType, p_amount: Number(amount), p_reason: reason, p_notes: notes || null });
+      const row = await supabaseRest.rpc("fn_record_cash_movement", { p_register_id: registerId, p_movement_type: movementType, p_amount: parseCashAmount(amount), p_reason: reason, p_notes: notes || null }, { businessId, locationId: (data || []).find((r) => r.id === registerId)?.locationId });
       try {
         await refreshBoth();
       } catch (e) {
@@ -3565,7 +3570,7 @@ function useSupabaseCashRegisters(businessId, reloadCashFlow, reportLoadError, c
       // normally, so the caller's existing "close failed" handling is unchanged. Note the RPC is
       // idempotent server-side for an already-closed register (returns the register as-is) —
       // that behavior is untouched, this only concerns what happens to the reload afterward.
-      const row = await supabaseRest.rpc("fn_close_cash_register", { p_register_id: registerId, p_actual_cash: Number(actualCash), p_difference_reason: differenceReason || null, p_notes: notes || null });
+      const row = await supabaseRest.rpc("fn_close_cash_register", { p_register_id: registerId, p_actual_cash: parseCashAmount(actualCash, { allowZero: true }), p_difference_reason: differenceReason || null, p_notes: notes || null }, { businessId, locationId: (data || []).find((r) => r.id === registerId)?.locationId });
       try {
         await refreshBoth();
       } catch (e) {
@@ -3582,7 +3587,7 @@ function useSupabaseCashRegisters(businessId, reloadCashFlow, reportLoadError, c
       }
       return { success: true, register: row };
     },
-  }), [businessId, reload, refreshBoth]);
+  }), [businessId, data, reload, refreshBoth]);
   return [data, ops];
 }
 
@@ -4524,6 +4529,7 @@ function CashRegisterModal({ dark, onClose, cashRegisters, setCashRegisters, cas
   const [locationId, setLocationId] = useState(activeLocations[0]?.id || "");
   const [mode, setMode] = useState("status"); // "status" | "open" | "movement" | "close" | "history"
   const [submitting, setSubmitting] = useState(false);
+  const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState("");
   const [historyFilter, setHistoryFilter] = useState("30");
   const [historyDetail, setHistoryDetail] = useState(null);
@@ -4535,13 +4541,13 @@ function CashRegisterModal({ dark, onClose, cashRegisters, setCashRegisters, cas
   const [openingCash, setOpeningCash] = useState("");
   const [openNotes, setOpenNotes] = useState("");
   const doOpen = async () => {
-    if (submitting) return;
+    if (submitting || uncertain) return;
     setError("");
     if (!canManage) { setError("You don't have permission to open the register."); return; }
     setSubmitting(true);
     try {
       const r = await openCashRegister({ locationId, openingCash, notes: openNotes }, opCtx);
-      if (!r.success) { setError(r.error); return; }
+      if (!r.success) { if (r.commitUncertain) setUncertain(true); setError(r.error); return; }
       showToast(r.staleData ? r.message : "Register opened", r.staleData ? "good" : undefined);
       setMode("status"); setOpeningCash(""); setOpenNotes("");
     } finally { setSubmitting(false); }
@@ -4552,13 +4558,13 @@ function CashRegisterModal({ dark, onClose, cashRegisters, setCashRegisters, cas
   const [movementReason, setMovementReason] = useState("");
   const [movementNotes, setMovementNotes] = useState("");
   const doMovement = async () => {
-    if (submitting || !register) return;
+    if (submitting || uncertain || !register) return;
     setError("");
     if (!canManage) { setError("You don't have permission to record cash movements."); return; }
     setSubmitting(true);
     try {
       const r = await recordCashMovement({ registerId: register.id, movementType, amount: movementAmount, reason: movementReason, notes: movementNotes }, opCtx);
-      if (!r.success) { setError(r.error); return; }
+      if (!r.success) { if (r.commitUncertain) setUncertain(true); setError(r.error); return; }
       showToast(r.staleData ? r.message : "Movement recorded", r.staleData ? "good" : undefined);
       setMode("status"); setMovementAmount(""); setMovementReason(""); setMovementNotes("");
     } finally { setSubmitting(false); }
@@ -4571,13 +4577,13 @@ function CashRegisterModal({ dark, onClose, cashRegisters, setCashRegisters, cas
   const breakdown = register ? cashRegisterBreakdown(register, cashTx) : null;
   const previewDiff = register && actualCash !== "" && !Number.isNaN(Number(actualCash)) ? round2(Number(actualCash) - expectedNow) : null;
   const doClose = async () => {
-    if (submitting || !register) return;
+    if (submitting || uncertain || !register) return;
     setError("");
     if (!canManage) { setError("You don't have permission to close the register."); return; }
     setSubmitting(true);
     try {
       const r = await closeCashRegister({ registerId: register.id, actualCash, differenceReason, notes: closeNotes }, opCtx);
-      if (!r.success) { setError(r.error); return; }
+      if (!r.success) { if (r.commitUncertain) setUncertain(true); setError(r.error); return; }
       if (r.staleData) {
         // The RPC already confirmed the close — never say "could not close" here. r.register is
         // still the real, correct closed register as returned by the RPC itself (not a mapped
@@ -4651,7 +4657,7 @@ function CashRegisterModal({ dark, onClose, cashRegisters, setCashRegisters, cas
           <Field dark={dark} label={translateUI("Notes (optional)")}><TextArea dark={dark} value={openNotes} onChange={(e) => setOpenNotes(e.target.value)} /></Field>
           <div className="flex gap-2">
             <GhostButton dark={dark} style={{ flex: 1 }} onClick={() => { setMode("status"); setError(""); }}>{translateUI("Cancel")}</GhostButton>
-            <PrimaryButton style={{ flex: 1 }} disabled={submitting} onClick={doOpen}><Check size={16} /> {submitting ? translateUI("Opening…") : translateUI("Open Register")}</PrimaryButton>
+            <PrimaryButton style={{ flex: 1 }} disabled={submitting || uncertain} onClick={doOpen}><Check size={16} /> {submitting ? translateUI("Opening…") : uncertain ? translateUI("Refresh required") : translateUI("Open Register")}</PrimaryButton>
           </div>
         </div>
       )}
@@ -4668,7 +4674,7 @@ function CashRegisterModal({ dark, onClose, cashRegisters, setCashRegisters, cas
           <Field dark={dark} label={translateUI("Notes (optional)")}><TextArea dark={dark} value={movementNotes} onChange={(e) => setMovementNotes(e.target.value)} /></Field>
           <div className="flex gap-2">
             <GhostButton dark={dark} style={{ flex: 1 }} onClick={() => { setMode("status"); setError(""); }}>{translateUI("Cancel")}</GhostButton>
-            <PrimaryButton style={{ flex: 1 }} disabled={submitting} onClick={doMovement}><Check size={16} /> {submitting ? translateUI("Saving…") : translateUI("Record Movement")}</PrimaryButton>
+            <PrimaryButton style={{ flex: 1 }} disabled={submitting || uncertain} onClick={doMovement}><Check size={16} /> {submitting ? translateUI("Saving…") : uncertain ? translateUI("Refresh required") : translateUI("Record Movement")}</PrimaryButton>
           </div>
         </div>
       )}
@@ -4702,7 +4708,7 @@ function CashRegisterModal({ dark, onClose, cashRegisters, setCashRegisters, cas
           <Field dark={dark} label={translateUI("Notes (optional)")}><TextArea dark={dark} value={closeNotes} onChange={(e) => setCloseNotes(e.target.value)} /></Field>
           <div className="flex gap-2">
             <GhostButton dark={dark} style={{ flex: 1 }} onClick={() => { setMode("status"); setError(""); }}>{translateUI("Cancel")}</GhostButton>
-            <PrimaryButton style={{ flex: 1 }} disabled={submitting} onClick={doClose}><Lock size={16} /> {submitting ? translateUI("Closing…") : translateUI("Close Register")}</PrimaryButton>
+            <PrimaryButton style={{ flex: 1 }} disabled={submitting || uncertain} onClick={doClose}><Lock size={16} /> {submitting ? translateUI("Closing…") : uncertain ? translateUI("Refresh required") : translateUI("Close Register")}</PrimaryButton>
           </div>
         </div>
       )}

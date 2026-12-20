@@ -1,0 +1,35 @@
+{
+  "result": "PASS",
+  "new_local_postgres_checks": [
+    "Captured production movement permits overspending when an expense uses the opening category; regression reproduced only locally",
+    "Reviewed migration compiles against captured production contracts without changing executable roles",
+    "Withdrawal rejects overspending using typed cash, normalized methods and tenant/location bounds, with atomic rollback",
+    "Reserved-category expense, withdrawal and safe drop reconcile to an 8.40 close with one audit per new operation",
+    "Repeated close returns the original recorded amounts without a second closing event",
+    "Two local operators serialize on the register lock: only one competing 0.70 withdrawal fits a 1.03 balance",
+    "Concurrent local opens reuse the first register and opening ledger row through the location lock",
+    "Existing permission and tenant checks reject unauthorized local roles without a ledger change",
+    "CREATE OR REPLACE preserves the intentional authenticated API and denies anonymous execution"
+  ],
+  "candidate_function_fingerprints": [
+    {
+      "name": "fn_close_cash_register",
+      "md5": "9f75ff4da987a80defb730d0c582531d",
+      "acl": "{qa46=X/qa46,authenticated=X/qa46,service_role=X/qa46}"
+    },
+    {
+      "name": "fn_open_cash_register",
+      "md5": "dd69962161d632330448bf9e88e66e07",
+      "acl": "{qa46=X/qa46,authenticated=X/qa46,service_role=X/qa46}"
+    },
+    {
+      "name": "fn_record_cash_movement",
+      "md5": "335be2027ee38a7063491789bb736cbe",
+      "acl": "{qa46=X/qa46,authenticated=X/qa46,service_role=X/qa46}"
+    }
+  ],
+  "remote_connections": 0,
+  "real_financial_operations": 0,
+  "auth_scope": "isolated PostgreSQL roles and local identity stubs; not Supabase authenticated acceptance",
+  "accepted_cash_and_c2_attempts_repeated": 0
+}

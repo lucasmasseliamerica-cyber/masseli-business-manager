@@ -1,0 +1,59 @@
+{
+  "result": "PASS",
+  "scope": "production",
+  "snapshot": {
+    "rls": [
+      {
+        "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=rxtm/postgres}",
+        "rls": true,
+        "name": "audit_logs"
+      },
+      {
+        "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=arwdDxtm/postgres}",
+        "rls": true,
+        "name": "cash_flow"
+      },
+      {
+        "acl": "{postgres=arwdDxtm/postgres,service_role=arwdDxtm/postgres,authenticated=arwdDxtm/postgres}",
+        "rls": true,
+        "name": "cash_registers"
+      }
+    ],
+    "audits": {
+      "hash": "2a9bc0f57949675d88c8664046d4b7af",
+      "count": 144
+    },
+    "cash_flow": {
+      "hash": "963af5b28cc714c8b6915f04ee0e18ee",
+      "count": 52
+    },
+    "functions": [
+      {
+        "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+        "md5": "9f75ff4da987a80defb730d0c582531d",
+        "name": "fn_close_cash_register",
+        "owner": "postgres"
+      },
+      {
+        "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+        "md5": "dd69962161d632330448bf9e88e66e07",
+        "name": "fn_open_cash_register",
+        "owner": "postgres"
+      },
+      {
+        "acl": "{postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}",
+        "md5": "335be2027ee38a7063491789bb736cbe",
+        "name": "fn_record_cash_movement",
+        "owner": "postgres"
+      }
+    ],
+    "registers": {
+      "hash": "3027ee4088b1e4615a8d2eee81551ee7",
+      "count": 9
+    }
+  },
+  "all_prior_data_hashes_preserved": true,
+  "owners_acl_rls_preserved": true,
+  "test_production_function_parity": true,
+  "remote_business_rpcs_called": 0
+}
